@@ -25,7 +25,7 @@ static void testMmu(TWord value)
 {
 	constexpr TWord bridge = 0x080000;
 	constexpr TWord externalEnd = 0x800000;
-	MemoryBuffer memory(externalEnd, bridge, bridge);
+	MemoryBuffer memory(externalEnd, bridge, bridge, {});
 	check(memory.isValid(), "map microQ DSP memory");
 	check(memory.ptrX()[bridge] == 0x444444, "fresh instance has independent SRAM");
 

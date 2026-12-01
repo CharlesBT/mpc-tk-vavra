@@ -34,7 +34,7 @@ add_subdirectory(${GM}/cpu/mc68k ${CMAKE_BINARY_DIR}/mc68k)
 target_include_directories(68kEmu PUBLIC ${GM}/cpu)
 add_subdirectory(${GM}/framework/hardwareLib ${CMAKE_BINARY_DIR}/hardwareLib)
 add_subdirectory(${GM}/waldi/common/wLib ${CMAKE_BINARY_DIR}/wLib)
-add_subdirectory(${GM}/waldi/microq/mqLib ${CMAKE_BINARY_DIR}/mqLib)
+add_subdirectory(${GM}/waldi/common/mqLib ${CMAKE_BINARY_DIR}/mqLib)
 
 # The engine: src/dsp's glue, in-process. build.sh links it with wrapper/vst2_wrap.c into vavra.so.
 # MPC_VST: checkout of mpc-vst-plugins (wrapper/engine.h)
@@ -42,7 +42,7 @@ if(NOT MPC_VST)
   set(MPC_VST $ENV{HOME}/mpc-vst-plugins)
 endif()
 add_library(vavra_dsp STATIC src/dsp/vavra_engine.cpp)
-target_include_directories(vavra_dsp PUBLIC ${GM}/framework ${GM}/cpu ${GM}/cpu/dsp56300 ${GM}/waldi/common ${GM}/waldi/microq src/dsp ${MPC_VST}/wrapper)
+target_include_directories(vavra_dsp PUBLIC ${GM}/framework ${GM}/cpu ${GM}/cpu/dsp56300 ${GM}/waldi/common src/dsp ${MPC_VST}/wrapper)
 target_link_libraries(vavra_dsp PUBLIC mqLib wLib hardwareLib 68kEmu synthLib baseLib)
 
 set(MPC_SDK "${CMAKE_CURRENT_SOURCE_DIR}/vendor/mpc-plugin-builder-sdk" CACHE PATH "MPC Plugin SDK checkout")
