@@ -23,7 +23,6 @@ namespace hwLib
 		explicit SciMidi(mc68k::Qsm& _qsm, float _samplerate);
 
 		void process(uint32_t _numSamples);
-		bool hasPendingInput();
 
 		void write(uint8_t _byte);
 		void write(const std::initializer_list<uint8_t>& _bytes)
@@ -66,6 +65,7 @@ namespace hwLib
 		uint32_t m_sysexDelaySize;
 
 		std::deque<uint8_t> m_pendingBytes;
+		std::deque<uint8_t> m_pendingRealtimeBytes;
 		uint32_t m_remainingByteDelay = 0;
 		float m_byteDelaySeconds = 0.0f;
 	};
