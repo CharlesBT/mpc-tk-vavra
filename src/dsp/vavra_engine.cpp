@@ -10,18 +10,22 @@
  * ROM: <data_dir>/roms/ (scanned by mqLib::RomLoader: an OS update `.mid` (300-400 kB) or a 512 kB `.bin`). None ships.
  * Favourites: <data_dir>/favourites.dat (whole single dumps). */
 #include "fast_cores.h"
+#include "vavra_audio.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <dirent.h>
 #include <strings.h>
 #include <exception>
+#include <linux/futex.h>
 #include <memory>
 #include <random>
 #include <mutex>
@@ -56,6 +60,7 @@ constexpr int kRate = 44100, kBlock = 128;
 constexpr int kRingFrames = 16384;               // power of two
 constexpr int kTargetFill = 1024;                // frames the emulator thread keeps queued (~23 ms)
 constexpr int kBoostFill = 2688;                 // ~60 ms, for 400 ms after a sound load or a program change (EMULATOR_PORTS.md section 3)
+constexpr int kRefillIdleMs = 50;
 constexpr int kDumpLen = 392;                    // a single dump including its sysex header
 constexpr int kParamOff = 7;                     // first parameter byte of a single dump
 constexpr int kNameOff = kParamOff + 363, kNameLen = 16;
@@ -70,15 +75,38 @@ constexpr int kMaxBanks = 64;
 
 using Dump = std::vector<uint8_t>;
 
-FILE *g_log = nullptr;
+std::mutex g_log_mutex;
+std::atomic<FILE*> g_log{nullptr};
+size_t g_log_users = 0;
+
+struct LogLease {
+    LogLease() {
+        std::lock_guard<std::mutex> lock(g_log_mutex);
+        ++g_log_users;
+        if (!g_log.load()) {
+            const char *path = getenv("VAVRA_LOG");
+            g_log.store(fopen(path ? path : "/tmp/vavra.log", "a"));
+        }
+    }
+
+    ~LogLease() {
+        std::lock_guard<std::mutex> lock(g_log_mutex);
+        if (--g_log_users == 0) {
+            if (auto *file = g_log.exchange(nullptr)) fclose(file);
+        }
+    }
+};
+
 void xlog(const char *fmt, ...) {
-    if (!g_log) return;
+    // The calling instance holds a lease until both of its workers have joined.
+    auto *file = g_log.load();
+    if (!file) return;
     va_list ap;
     va_start(ap, fmt);
-    vfprintf(g_log, fmt, ap);
+    vfprintf(file, fmt, ap);
     va_end(ap);
-    fputc('\n', g_log);
-    fflush(g_log);
+    fputc('\n', file);
+    fflush(file);
 }
 
 long long mono_ms() { return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -120,6 +148,71 @@ struct Cmd {
     Dump dump;
 };
 
+struct BounceEvent {
+    uint32_t frame;
+    Cmd command;
+};
+
+struct Bounce {
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::atomic<bool> active{false};
+    std::atomic<bool> resetMidi{false};
+    std::atomic<bool> prefillLive{false};
+    bool parked = false;
+    uint32_t until = 0, blockStart = 0;
+    double blockFraction = 0;
+    bool clockPlaying = false, followsHost = false;
+    double nextTick = 0, expectedTick = 0, ticksPerSample = 0;
+    std::deque<BounceEvent> events;
+    unsigned late = 0, dropped = 0, missing = 0;
+
+    void enqueue(Cmd&& cmd, double offset) {
+        if (events.size() == 4096) { ++dropped; return; }
+        const uint32_t frame = blockStart + static_cast<uint32_t>(std::llround(blockFraction + offset));
+        const auto pos = std::upper_bound(events.begin(), events.end(), frame, [](uint32_t a, const BounceEvent& b) {
+            return static_cast<int32_t>(a - b.frame) < 0;
+        });
+        events.insert(pos, {frame, std::move(cmd)});
+    }
+
+    void clock(double frames, double ppq, double bpm, bool playing) {
+        using namespace synthLib;
+        followsHost = ppq >= 0.0 && ppq < 1.e9 && bpm >= 1.0 && bpm <= 1000.0;
+        const bool running = followsHost && playing;
+        auto send = [&](double offset, uint8_t status, uint16_t position = 0) {
+            Cmd cmd;
+            cmd.m[0] = status;
+            cmd.m[1] = position & 0x7f;
+            cmd.m[2] = position >> 7;
+            enqueue(std::move(cmd), offset);
+        };
+        if (!running) {
+            if (clockPlaying) send(0, M_STOP);
+            clockPlaying = false;
+            return;
+        }
+        constexpr double ticksPerQuarter = 24.0, epsilon = 1.e-7;
+        const double rate = bpm * ticksPerQuarter / (60.0 * kRate);
+        const double start = ppq * ticksPerQuarter, end = start + frames * rate;
+        if (!clockPlaying || std::abs(start - expectedTick) > 4 * std::max(rate, ticksPerSample)) {
+            if (clockPlaying) send(0, M_STOP);
+            nextTick = std::ceil(start - epsilon);
+            const auto position = static_cast<uint64_t>(std::floor((start + epsilon) / 6.0));
+            if (position == 0 || position > 0x3fff) send(0, M_START);
+            else {
+                send(0, M_SONGPOSITION, static_cast<uint16_t>(position));
+                send(0, M_CONTINUE);
+            }
+        }
+        for (; nextTick < end - epsilon; ++nextTick)
+            send(std::max(0.0, (nextTick - start) / rate), M_TIMINGCLOCK);
+        expectedTick = end;
+        ticksPerSample = rate;
+        clockPlaying = true;
+    }
+};
+
 uint8_t checksum(const Dump &d) {     // over the parameter bytes, stored before the closing F7
     uint8_t c = 0;
     for (size_t i = kParamOff; i + 2 < d.size(); i++) c += d[i];
@@ -127,6 +220,7 @@ uint8_t checksum(const Dump &d) {     // over the parameter bytes, stored before
 }
 
 struct Inst {
+    LogLease log;
     std::string dir;
     std::thread th, harvester;
     std::atomic<bool> stop{false}, ready{false}, failed{false};
@@ -134,9 +228,11 @@ struct Inst {
 
     std::vector<float> ring = std::vector<float>(kRingFrames * 2);     // float: a loud sound may pass full scale (no clipping here)
     std::atomic<uint32_t> wr{0}, rd{0};
+    std::atomic<uint32_t> refill_waiting{0};
     std::atomic<uint32_t> underruns{0};
     std::atomic<uint32_t> ring_min{0xffffffffu}, burst_max{0};
     std::atomic<int> emu_cpu{0};
+    Bounce bounce;
 
     std::mutex qm;
     std::vector<Cmd> q;
@@ -177,6 +273,16 @@ struct Inst {
         bump();
     }
     void push(Cmd &&c) { std::lock_guard<std::mutex> l(qm); if (q.size() < 4096) q.push_back(std::move(c)); }
+    void fail() {
+        std::lock_guard<std::mutex> lock(bounce.mutex);
+        failed = true;
+        bounce.changed.notify_all();
+    }
+
+    void wake_refill() {
+        if (refill_waiting.exchange(0, std::memory_order_acq_rel))
+            syscall(SYS_futex, &refill_waiting, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0);
+    }
 };
 
 int bank_count(Inst *in) { return VV_BANKS + (int)in->fbanks.size(); }
@@ -478,7 +584,7 @@ void emu_main(Inst *in) {
     }();
     if (!rom.isValid()) {
         in->set_status("No microQ ROM in vavra/roms/ (OS .mid or 512k .bin)");
-        in->failed = true;
+        in->fail();
         return;
     }
     { std::lock_guard<std::mutex> l(in->sm); snprintf(in->rom_name, sizeof in->rom_name, "%s", rom.getFilename().c_str()); }
@@ -504,7 +610,7 @@ void emu_main(Inst *in) {
         char b[96];
         snprintf(b, sizeof b, "microQ start failed: %.60s", e.what());
         in->set_status(b);
-        in->failed = true;
+        in->fail();
         xlog("[emu] %s", b);
         return;
     }
@@ -542,15 +648,28 @@ void emu_main(Inst *in) {
         plugin->addMidiEvent(synthLib::SMidiEvent(synthLib::MidiEventSource::Host, 0xc0, (uint8_t)prog, 0));
     };
 
-    auto produce = [&](bool to_ring) {
+    auto produce = [&](bool to_ring, bool offline = false, std::vector<BounceEvent>* timed = nullptr) {
         std::vector<Cmd> cmds;
         { std::lock_guard<std::mutex> l(in->qm); cmds.swap(in->q); }
+        const uint32_t start = in->wr.load(std::memory_order_relaxed);
+        if (in->bounce.resetMidi.exchange(false)) {
+            plugin->addMidiEvent({synthLib::MidiEventSource::Host, synthLib::M_STOP});
+            for (const uint8_t cc : {64, 123, 120})
+                plugin->addMidiEvent({synthLib::MidiEventSource::Host, 0xb0, cc, 0});
+        }
+        if (timed) {
+            for (auto& event : *timed) {
+                event.command.a = event.command.type == C_MIDI ? std::max(0, static_cast<int32_t>(event.frame - start))
+                                                              : event.command.a;
+                cmds.push_back(std::move(event.command));
+            }
+        }
         for (auto &c : cmds)
             if (c.type == C_PRESET || c.type == C_LOADDUMP || (c.type == C_MIDI && (c.m[0] & 0xf0) == 0xc0)) { boost_until = mono_ms() + 400; break; }
         for (auto &c : cmds) {
             switch (c.type) {
             case C_MIDI:
-                plugin->addMidiEvent(synthLib::SMidiEvent(synthLib::MidiEventSource::Host, c.m[0], c.m[1], c.m[2]));
+                plugin->addMidiEvent(synthLib::SMidiEvent(synthLib::MidiEventSource::Host, c.m[0], c.m[1], c.m[2], c.a));
                 break;
             case C_PARAM:
                 if (c.a >= 0 && c.a < kNumBytes) dirty[c.a] = true;
@@ -621,7 +740,8 @@ void emu_main(Inst *in) {
             /* MPC's position, moved forward by what the ring holds: this block is heard that much later */
             const double bpm = in->host_bpm.load(), ppq = in->host_ppq.load();
             const uint32_t ahead = in->wr.load(std::memory_order_relaxed) - in->rd.load(std::memory_order_relaxed);
-            const bool sync = bpm > 0.0 && ppq >= 0.0 && in->ready;
+            const bool sync = !offline && bpm > 0.0 && ppq >= 0.0 && in->ready;
+            plugin->setMidiClockEnabled(!offline);
             const double my_ppq = sync ? ppq + ahead * bpm / 60.0 / kRate : 0.0;
             plugin->process(inputs, outputs, kBlock, sync ? (float)bpm : 0.0f, (float)my_ppq, sync && in->host_playing.load(), sync);
         }
@@ -689,7 +809,14 @@ void emu_main(Inst *in) {
             else if (isxdigit((unsigned char)*c) && isxdigit((unsigned char)c[1])) { m.push_back((uint8_t)strtol(std::string(c, 2).c_str(), nullptr, 16)); c++; }
         }
     }
-    for (int i = 0; (i < kTargetFill / kBlock + 2 || (want.active && i < 4000)) && !in->stop; i++) produce(true);
+    for (int i = 0; (i < 2 || (want.active && i < 4000)) && !in->stop; ++i)
+        produce(false);
+    // Let the microQ finish switching the initial sound before reporting ready.
+    // Wall time cannot advance the firmware while the live ring is full.
+    for (int i = 0; i < kRate / (4 * kBlock) && !in->stop; ++i)
+        produce(false);
+    for (int i = 0; i < kTargetFill / kBlock + 2 && !in->stop; ++i)
+        produce(true);
     in->ready = true;
     in->set_status("Ready - ROM loaded");
     if (need_names) in->harvester = std::thread(harvest_names, in, rom.getData(), rom.getFilename());
@@ -699,16 +826,83 @@ void emu_main(Inst *in) {
     long long rep_ms = mono_ms();
     long slow_us = 0;
     uint32_t rep_drops = in->underruns.load();
+    Bounce& bounce = in->bounce;
+    std::vector<BounceEvent> timed;
+    uint32_t last_read = in->rd.load(std::memory_order_acquire);
+    long long last_read_ms = rep_ms;
     while (!in->stop) {
-        const uint32_t fill = in->wr.load(std::memory_order_relaxed) - in->rd.load(std::memory_order_acquire);
-        if (bench) in->rd.store(in->wr.load());
-        const uint32_t target = mono_ms() < boost_until ? (uint32_t)kBoostFill : (uint32_t)kTargetFill;
-        if (!bench && (fill >= target || fill + kBlock > (uint32_t)kRingFrames)) {
-            std::this_thread::sleep_for(std::chrono::microseconds(500));
+        if (bounce.active.load(std::memory_order_acquire)) {
+            std::unique_lock<std::mutex> lock(bounce.mutex);
+            if (!bounce.parked) {
+                lock.unlock();
+                // A preset dump can still be queued on the emulated MIDI port
+                // while the live ring is full. Finish it before starting the
+                // take's sample clock, so tick zero cannot sit behind the dump.
+                bounce.resetMidi.store(true);
+                produce(false, true);
+                int frames = kBlock;
+                for (; frames < kRate / 2 && !in->stop && bounce.active && dev->hasPendingMidiInput(); frames += kBlock)
+                    produce(false, true);
+                if (std::getenv("VAVRA_BOUNCE_TRACE"))
+                    std::fprintf(stderr, "Vavra: bounce MIDI settled in %d frames\n", frames);
+                lock.lock();
+                bounce.parked = true;
+                bounce.changed.notify_all();
+            }
+            bounce.changed.wait(lock, [&] {
+                return in->stop || !bounce.active || !bounce.parked ||
+                    static_cast<int32_t>(bounce.until - in->wr.load()) > 0;
+            });
+            if (in->stop || !bounce.active || !bounce.parked) continue;
+            const uint32_t start = in->wr.load();
+            timed.clear();
+            while (!bounce.events.empty() && static_cast<int32_t>(bounce.events.front().frame - start) < kBlock) {
+                if (static_cast<int32_t>(bounce.events.front().frame - start) < 0) ++bounce.late;
+                timed.push_back(std::move(bounce.events.front()));
+                bounce.events.pop_front();
+            }
+            lock.unlock();
+            produce(true, true, &timed);
+            lock.lock();
+            bounce.changed.notify_all();
             continue;
+        }
+        if (bench) in->rd.store(in->wr.load());
+        if (!bench) {
+            const auto now = mono_ms();
+            const uint32_t read = in->rd.load(std::memory_order_acquire);
+            if (read != last_read) {
+                last_read = read;
+                last_read_ms = now;
+            }
+            const uint32_t target = now < boost_until ? kBoostFill : kTargetFill;
+            const uint32_t write = in->wr.load(std::memory_order_relaxed);
+            if (write - read >= target) {
+                // Keep the live refill cadence while the host is consuming audio.
+                if (now - last_read_ms < kRefillIdleMs) {
+                    std::this_thread::sleep_for(std::chrono::microseconds(500));
+                    continue;
+                }
+                // Arm before rechecking. If the wake came first, the exchange
+                // acquires its published state. If it comes later, it clears
+                // the futex word so the kernel cannot miss it.
+                in->refill_waiting.exchange(1, std::memory_order_acq_rel);
+                if (!in->stop.load() && !bounce.active.load(std::memory_order_acquire) &&
+                    in->rd.load(std::memory_order_acquire) == read)
+                    syscall(SYS_futex, &in->refill_waiting, FUTEX_WAIT_PRIVATE, 1, nullptr, nullptr, 0);
+                in->refill_waiting.exchange(0, std::memory_order_acq_rel);
+                continue;
+            }
         }
         const auto c0 = std::chrono::steady_clock::now();
         produce(true);
+        if (bounce.prefillLive.load(std::memory_order_relaxed)) {
+            std::lock_guard<std::mutex> lock(bounce.mutex);
+            if (in->wr.load() - in->rd.load() >= kTargetFill) {
+                bounce.prefillLive.store(false, std::memory_order_relaxed);
+                bounce.changed.notify_all();
+            }
+        }
         const long us = (long)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - c0).count();
         if (us > slow_us) slow_us = us;
         if (mono_ms() - rep_ms >= 5000) {           // one line per 5 s into journalctl -u acvs when dropouts rise (EMULATOR_PORTS.md section 4)
@@ -841,8 +1035,8 @@ void fav_pick(Inst *in, int idx) {
 /* ------------------------------------------------------------------ the engine interface */
 
 void *eng_create(const char *dir) {
-    if (!g_log) g_log = fopen(getenv("VAVRA_LOG") ? getenv("VAVRA_LOG") : "/tmp/vavra.log", "a");
-    Inst *in = new Inst();
+    auto instance = std::make_unique<Inst>();
+    auto *in = instance.get();
     in->dir = dir ? dir : "";
     for (auto &r : in->raw) r.store(0);
     for (int i = 0; i < MQ_NUM_PARAMS; i++) {
@@ -852,19 +1046,24 @@ void *eng_create(const char *dir) {
     fav_load(in);
     scan_banks(in);
     in->th = std::thread(emu_main, in);
-    return in;
+    return instance.release();
 }
 
 void eng_destroy(void *p) {
     Inst *in = (Inst *)p;
     if (!in) return;
-    in->stop = true;
+    {
+        std::lock_guard<std::mutex> lock(in->bounce.mutex);
+        in->stop = true;
+    }
+    in->wake_refill();
+    in->bounce.changed.notify_all();
     if (in->th.joinable()) in->th.join();
     if (in->harvester.joinable()) in->harvester.join();
     delete in;
 }
 
-void select_sound(Inst *in, int bank, int prog) {
+void select_sound(Inst *in, int bank, int prog, const double* offset = nullptr) {
     if (in->failed) { bank = clampi(bank, 0, kMaxBanks - 1); prog = clampi(prog, 0, 127); }       // no ROM: keep what was asked
     else {
         bank = clampi(bank, 0, bank_count(in) - 1);
@@ -879,16 +1078,25 @@ void select_sound(Inst *in, int bank, int prog) {
     c.type = C_PRESET;
     c.a = bank;
     c.b = prog;
-    in->push(std::move(c));
+    if (offset) in->bounce.enqueue(std::move(c), *offset);
+    else in->push(std::move(c));
     in->load_gen++;
     in->bump();
 }
 
-void eng_midi(void *p, const uint8_t *msg, int len) {
-    Inst *in = (Inst *)p;
-    if (!in || len < 1 || len > 3 || msg[0] < 0x80 || msg[0] >= 0xf0) return;
+void queue_midi(Inst *in, const uint8_t *msg, int len, const double* offset) {
+    if (!in || len < 1 || len > 3 || msg[0] < 0x80) return;
+    if (msg[0] >= 0xf0) {
+        if (offset && !in->bounce.followsHost && (msg[0] == 0xf2 || msg[0] == 0xf8 ||
+                msg[0] == 0xfa || msg[0] == 0xfb || msg[0] == 0xfc)) {
+            Cmd c;
+            std::copy_n(msg, len, c.m);
+            in->bounce.enqueue(std::move(c), *offset);
+        }
+        return;
+    }
     const uint8_t st = msg[0] & 0xf0;
-    if (st == 0xc0 && len >= 2) { if (msg[1] < bank_size(in, in->bank)) select_sound(in, in->bank, msg[1]); return; }
+    if (st == 0xc0 && len >= 2) { if (msg[1] < bank_size(in, in->bank)) select_sound(in, in->bank, msg[1], offset); return; }
     if (st == 0xb0 && len >= 3 && (msg[1] == 0 || msg[1] == 32)) {     // bank select A/B/C: takes effect with the next program change
         if (msg[1] == 0 && msg[2] < bank_count(in)) in->bank = msg[2];
         return;
@@ -898,7 +1106,12 @@ void eng_midi(void *p, const uint8_t *msg, int len) {
     c.m[0] = (uint8_t)(st);                    // the microQ listens on channel 1 (Global MIDI channel of a fresh device)
     c.m[1] = len > 1 ? msg[1] : 0;
     c.m[2] = len > 2 ? msg[2] : 0;
-    in->push(std::move(c));
+    if (offset) in->bounce.enqueue(std::move(c), *offset);
+    else in->push(std::move(c));
+}
+
+void eng_midi(void *p, const uint8_t *msg, int len) {
+    queue_midi(static_cast<Inst*>(p), msg, len, nullptr);
 }
 
 int slot_key(const char *key, const char *prefix, int max, bool *on) {
@@ -1141,16 +1354,20 @@ int eng_get(void *p, const char *key, char *buf, int n) {
 /* the ring's frames to `out` (interleaved stereo float), silence for what is missing (an underrun) */
 void render_float(Inst *in, float *out, int frames) {
     if (!in || !in->ready.load(std::memory_order_acquire)) { memset(out, 0, (size_t)frames * 2 * sizeof(float)); return; }
-    uint32_t r = in->rd.load(std::memory_order_relaxed);
+    const uint32_t r = in->rd.load(std::memory_order_relaxed);
     const uint32_t avail = in->wr.load(std::memory_order_acquire) - r;
     if (avail < in->ring_min.load(std::memory_order_relaxed)) in->ring_min.store(avail, std::memory_order_relaxed);
     if ((uint32_t)frames > in->burst_max.load(std::memory_order_relaxed)) in->burst_max.store((uint32_t)frames, std::memory_order_relaxed);
     const int got = (int)std::min<uint32_t>(avail, (uint32_t)frames);
-    for (int i = 0; i < got; i++, r++) {
-        out[i * 2] = in->ring[(r & (kRingFrames - 1)) * 2];
-        out[i * 2 + 1] = in->ring[(r & (kRingFrames - 1)) * 2 + 1];
+    if (got) {
+        const uint32_t offset = r & (kRingFrames - 1);
+        const int first = std::min(got, kRingFrames - static_cast<int>(offset));
+        memcpy(out, in->ring.data() + offset * 2, first * 2 * sizeof(float));
+        if (first < got)
+            memcpy(out + first * 2, in->ring.data(), (got - first) * 2 * sizeof(float));
+        in->rd.store(r + got, std::memory_order_release);
+        in->wake_refill();
     }
-    in->rd.store(r, std::memory_order_release);
     if (got < frames) {
         memset(out + got * 2, 0, (size_t)(frames - got) * 2 * sizeof(float));
         in->underruns.fetch_add(1, std::memory_order_relaxed);
@@ -1183,3 +1400,89 @@ const mpc_engine_t engine = {eng_create, eng_destroy, eng_midi, eng_set, eng_get
 
 extern "C" const mpc_engine_t *mpc_engine(void) { return &engine; }
 extern "C" void vavra_render_float(void *p, float *out, int frames) { render_float((Inst *)p, out, frames); }
+
+extern "C" bool vavra_begin_bounce(void* p) {
+    auto* in = static_cast<Inst*>(p);
+    auto& bounce = in->bounce;
+    std::unique_lock<std::mutex> lock(bounce.mutex);
+    bounce.parked = false;
+    bounce.until = in->wr.load();
+    bounce.late = bounce.dropped = bounce.missing = 0;
+    bounce.active.store(true, std::memory_order_release);
+    in->wake_refill();
+    bounce.changed.notify_all();
+    const bool ready = bounce.changed.wait_for(lock, std::chrono::seconds(10), [&] {
+        return bounce.parked || in->stop || in->failed;
+    }) && bounce.parked && !in->stop;
+    if (ready) {
+        // Drop the idle lookahead once. Subsequent preroll blocks advance only
+        // on demand. The fixed MIDI lead covers the DSP chunk and interpolator.
+        bounce.until = in->wr.load(std::memory_order_acquire);
+        in->rd.store(bounce.until, std::memory_order_release);
+    } else {
+        ++bounce.missing;
+        bounce.active.store(false, std::memory_order_release);
+        bounce.changed.notify_all();
+    }
+    return ready;
+}
+
+extern "C" void vavra_end_bounce(void* p, bool prepareLive) {
+    auto* in = static_cast<Inst*>(p);
+    auto& bounce = in->bounce;
+    std::unique_lock<std::mutex> lock(bounce.mutex);
+    bounce.events.clear();
+    bounce.clockPlaying = bounce.followsHost = false;
+    const bool prefill = prepareLive && bounce.active && !bounce.missing;
+    if (bounce.active) bounce.resetMidi.store(true);
+    if (prefill) {
+        // The host stopped calling process. Only this consumer owns rd, so it
+        // can drop the remainder of the take before the live worker refills.
+        in->rd.store(in->wr.load(std::memory_order_acquire), std::memory_order_release);
+        bounce.prefillLive.store(true, std::memory_order_relaxed);
+    }
+    bounce.active.store(false, std::memory_order_release);
+    bounce.changed.notify_all();
+    if (prefill) {
+        bounce.changed.wait_for(lock, std::chrono::milliseconds(100), [&] {
+            return !bounce.prefillLive || in->stop;
+        });
+        bounce.prefillLive.store(false, std::memory_order_relaxed);
+    }
+    std::fprintf(stderr, "Vavra: bounce ended, late events %u, dropped events %u, missing frames %u\n",
+        bounce.late, bounce.dropped, bounce.missing);
+}
+
+extern "C" void vavra_bounce_block(void* p, double offset, double frames, double ppq, double bpm, bool playing) {
+    auto* in = static_cast<Inst*>(p);
+    auto& bounce = in->bounce;
+    std::lock_guard<std::mutex> lock(bounce.mutex);
+    const auto whole = static_cast<int>(std::floor(offset));
+    bounce.blockStart = in->rd.load(std::memory_order_relaxed) + kTargetFill + whole;
+    bounce.blockFraction = offset - whole;
+    bounce.clock(frames, ppq, bpm, playing);
+}
+
+extern "C" void vavra_bounce_midi(void* p, const uint8_t* midi, int size, double offset) {
+    auto* in = static_cast<Inst*>(p);
+    std::lock_guard<std::mutex> lock(in->bounce.mutex);
+    queue_midi(in, midi, size, &offset);
+}
+
+extern "C" bool vavra_render_bounce(void* p, float* out, int frames) {
+    auto* in = static_cast<Inst*>(p);
+    auto& bounce = in->bounce;
+    std::unique_lock<std::mutex> lock(bounce.mutex);
+    bounce.until = in->rd.load(std::memory_order_relaxed) + frames;
+    bounce.changed.notify_all();
+    const bool finished = bounce.changed.wait_for(lock, std::chrono::seconds(5), [&] {
+        return static_cast<int32_t>(in->wr.load(std::memory_order_acquire) - bounce.until) >= 0 ||
+               in->stop || !bounce.active;
+    }) && static_cast<int32_t>(in->wr.load() - bounce.until) >= 0;
+    if (finished) render_float(in, out, frames);
+    else {
+        bounce.missing += frames;
+        std::fill_n(out, frames * 2, 0.0f);
+    }
+    return finished;
+}

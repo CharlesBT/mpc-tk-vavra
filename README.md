@@ -139,6 +139,27 @@ toolchain to build with CMake and Ninja directly.
 SKIP_BUILD=1 ./release.sh      # package an existing validated SDK build
 python3 tools/make_tui.py --preview   # the skins, and drawings of every page in docs/skin-preview/
 ```
+
+The standard package keeps all three themes. To package a single theme with the same instrument ID, use the same
+`VAVRA_THEMES` value for the build and packaging commands. The package replaces the standard Vavra installation.
+
+```sh
+VAVRA_THEMES=microq ./build.sh all 1.1.0
+VAVRA_THEMES=microq tools/package_310.sh 1.1.0
+# dist/Vavra-1.1.0-VST2-Plugins-microq.zip
+```
+
+`alt` and `phoenix` are also available as single themes. In these packages the SKIN key is hidden. To compare animation density,
+generate another skin with `VAVRA_KNOB_FRAMES=101 VAVRA_DIAL_FRAMES=64`. The current defaults are 49 and 32. Set
+`VAVRA_SKIN_OUT` to a separate output directory to keep both versions and compare them with the same ARM64 binary.
+
+```sh
+python3 tests/skin_graphics_test.py "/path/to/original/Plugin Skins" "/path/to/optimized/Plugin Skins"
+```
+
+The check compares background pixels, option button geometry, asset deduplication and Q-Links, and reports the decoded image size.
+Pass `--theme microq` for the one-theme package or `--knob-frames 101 --dial-frames 64` for the full-frame comparison.
+
 Both installation formats package the same SDK binary with release UID `VavQ`. The project chunk loader still accepts chunks
 from version 0.1.0, and the original parameter indices are defined in `params.lock`. The old wrapper can be built with
 `./build.sh legacy` and tested with `./build.sh legacy-test`.

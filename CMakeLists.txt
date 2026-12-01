@@ -22,6 +22,10 @@ add_subdirectory(${GM}/cpu/dsp56300/asmjit ${CMAKE_BINARY_DIR}/asmjit)
 add_subdirectory(${GM}/cpu/dsp56300/vtuneSdk ${CMAKE_BINARY_DIR}/vtuneSdk)
 add_subdirectory(${GM}/cpu/dsp56300/dsp56kBase ${CMAKE_BINARY_DIR}/dsp56kBase)
 add_subdirectory(${GM}/cpu/dsp56300/dsp56kEmu ${CMAKE_BINARY_DIR}/dsp56kEmu)
+option(VAVRA_SMALL_DSP_RINGS "Test 4096-frame DSP audio rings" OFF)
+if(VAVRA_SMALL_DSP_RINGS)
+  target_compile_definitions(dsp56kEmu PUBLIC VAVRA_SMALL_DSP_RINGS)
+endif()
 add_subdirectory(${GM}/framework/baseLib ${CMAKE_BINARY_DIR}/baseLib)
 add_subdirectory(${GM}/3rdparty/libresample ${CMAKE_BINARY_DIR}/libresample)
 add_subdirectory(${GM}/framework/synthLib ${CMAKE_BINARY_DIR}/synthLib)
@@ -43,12 +47,15 @@ target_link_libraries(vavra_dsp PUBLIC mqLib wLib hardwareLib 68kEmu synthLib ba
 
 set(MPC_SDK "${CMAKE_CURRENT_SOURCE_DIR}/vendor/mpc-plugin-builder-sdk" CACHE PATH "MPC Plugin SDK checkout")
 option(VAVRA_BETA "Build the side-by-side beta identity" OFF)
-set(VAVRA_VERSION 10000 CACHE STRING "Numeric VST plugin version")
+set(VAVRA_VERSION 10100 CACHE STRING "Numeric VST plugin version")
 add_library(vavra_plugin MODULE EXCLUDE_FROM_ALL src/VavraPlugin.cpp)
 set_target_properties(vavra_plugin PROPERTIES PREFIX "" OUTPUT_NAME "vavra")
 target_include_directories(vavra_plugin PRIVATE "${MPC_SDK}/framework")
 target_link_libraries(vavra_plugin PRIVATE vavra_dsp pthread ${CMAKE_DL_LIBS} m)
 target_compile_definitions(vavra_plugin PRIVATE VAVRA_VERSION=${VAVRA_VERSION} $<$<BOOL:${VAVRA_BETA}>:VAVRA_BETA>)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER MATCHES "(^|/)zig([.]exe)?$")
+  target_compile_definitions(vavra_plugin PRIVATE VAVRA_ZIG_DSO_FINALIZE)
+endif()
 target_compile_options(vavra_plugin PRIVATE -Wall -Wextra -ffunction-sections -fdata-sections
   $<$<CONFIG:Release>:-O2>
   $<$<CXX_COMPILER_ID:GNU>:-Wno-format-truncation>)
@@ -64,3 +71,10 @@ target_link_options(vavra_plugin PRIVATE -Wl,--gc-sections
 
 add_executable(vavra_engine_test test/engine_test.cpp)
 target_link_libraries(vavra_engine_test PRIVATE vavra_dsp)
+
+add_executable(vavra_ram_test EXCLUDE_FROM_ALL test/ram_test.cpp)
+target_link_libraries(vavra_ram_test PRIVATE dsp56kEmu)
+
+add_executable(vavra_bounce_test EXCLUDE_FROM_ALL test/bounce_test.cpp)
+target_include_directories(vavra_bounce_test PRIVATE src "${MPC_SDK}/framework")
+target_link_libraries(vavra_bounce_test PRIVATE ${CMAKE_DL_LIBS})

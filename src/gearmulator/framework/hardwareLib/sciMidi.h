@@ -23,6 +23,7 @@ namespace hwLib
 		explicit SciMidi(mc68k::Qsm& _qsm, float _samplerate);
 
 		void process(uint32_t _numSamples);
+		bool hasPendingInput();
 
 		void write(uint8_t _byte);
 		void write(const std::initializer_list<uint8_t>& _bytes)

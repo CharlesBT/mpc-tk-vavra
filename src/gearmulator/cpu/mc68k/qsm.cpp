@@ -268,6 +268,12 @@ namespace mc68k
 		m_sciRxDataEmpty = false;
 	}
 
+	bool Qsm::hasPendingSciRX()
+	{
+		std::lock_guard lock(m_mutexSciRx);
+		return !m_sciRxData.empty();
+	}
+
 	void Qsm::readSciTX(std::deque<uint16_t>& _dst)
 	{
 		std::lock_guard lock(m_mutexSciTx);
