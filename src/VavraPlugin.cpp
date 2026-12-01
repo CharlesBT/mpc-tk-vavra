@@ -51,6 +51,11 @@ extern "C" void vavra_render_float(void* inst, float* out, int frames);   // src
 #include <thread>
 #include <vector>
 
+#ifdef VAVRA_BETA
+#define VAVRA_NAME "Vavra 2 Beta"
+#define VAVRA_UID 'V', 'a', 'v', 'B'
+#endif
+
 #ifndef VAVRA_NAME
 #define VAVRA_NAME "Vavra"
 #endif
@@ -735,8 +740,6 @@ private:
 // The same entry as MPC_PLUGIN_ENTRY, plus a wrapped effSetChunk: an "MPCP" chunk loads with engine writes held back (the engine
 // state in its extra part is the truth); a 1.x chunk (the engine's state JSON) goes to the engine as before.
 namespace {
-VstIntPtr (*g_origDispatcher)(AEffect*, VstInt32, VstInt32, VstIntPtr, void*, float) = nullptr;
-
 VstIntPtr vavraDispatcher(AEffect* e, VstInt32 opcode, VstInt32 index, VstIntPtr value, void* ptr, float opt)
 {
     if (opcode == effSetChunk && e->object && ptr && value > 0)
@@ -745,14 +748,14 @@ VstIntPtr vavraDispatcher(AEffect* e, VstInt32 opcode, VstInt32 index, VstIntPtr
         if (value >= 4 && std::memcmp(ptr, "MPCP", 4) == 0)
         {
             p->loading_.store(true);
-            const VstIntPtr r = g_origDispatcher(e, opcode, index, value, ptr, opt);
+            const VstIntPtr r = mpc::detail::dispatcher(e, opcode, index, value, ptr, opt);
             p->loading_.store(false);
             p->requestResync();
             return r;
         }
         return p->loadLegacy(static_cast<const char*>(ptr), (size_t)value) ? 1 : 0;
     }
-    return g_origDispatcher(e, opcode, index, value, ptr, opt);
+    return mpc::detail::dispatcher(e, opcode, index, value, ptr, opt);
 }
 } // namespace
 
@@ -772,7 +775,6 @@ extern "C" MPC_EXPORT AEffect* VSTPluginMain(audioMasterCallback host)
 {
     if (host != nullptr && host(nullptr, audioMasterVersion, 0, 0, nullptr, 0.0f) == 0) return nullptr;   // host is VST1 only
     AEffect* e = mpc::detail::createEffect(new VavraPlugin(), host);
-    if (e && !g_origDispatcher) g_origDispatcher = e->dispatcher;
     if (e) e->dispatcher = vavraDispatcher;
     return e;
 }

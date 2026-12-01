@@ -377,8 +377,8 @@ def page_main(fn):
         pg.key(k, px0 + 20 + KP // 2 + i * KP, 72, cap, w=KP)
     xd = px0 + 20 + 6 * KP + 15                                                            # a thin rule, then the output pair
     d.line((xd, 22, xd, BY0 - 12), fill=A.BLUE_LT + (255,), width=2)
-    pg.knob("AmpVolume", xd + 15 + KQ // 2, 78, "Volume", box=(64, 66))
-    pg.knob("gain", xd + 15 + KQ // 2 + KQ, 78, "Output Gain", box=(64, 66))
+    pg.knob("AmpVolume", xd + 15 + KQ // 2, 78, "Volume", box=(64, 70))
+    pg.knob("gain", xd + 15 + KQ // 2 + KQ, 78, "Output Gain", box=(64, 70))
     # the bar: badge, LCD, data dial
     wm = Image.new("RGBA", (300, 300), (0, 0, 0, 0))
     wh = A.wordmark(wm, 0, 0, 236)
@@ -734,16 +734,16 @@ def page_fx(fn):
         keys = ["FX%dMix" % e] + ["fx%d_p%d" % (e, i) for i in range(1, 15)]
         for i, k in enumerate(keys):
             r, c = i // 8, i % 8
-            cx, cy = 86 + c * 146 + (c // 4) * 22, y0 + 96 + r * 134
+            cx, cy = 86 + c * 146 + (c // 4) * 22, y0 + 101 + r * 136
+            pg.knob(k, cx, cy, "")
+            pg.pos[k] = (cx - 70, cy - 63, cx + 70, cy + 70)
             if i == 0:
-                pg.knob(k, cx, cy, "", box=(62, 64))
                 A.caption(pg.art, cx, cy - 50, "Mix", size=20)
             else:
-                pg.knob(k, cx, cy, "", box=(62, 64))
                 pg.kids.append(label("%d %d 140 26" % (cx - 70, cy - 63), "fx%d_l%d" % (e, i), 26, hexcol(A.BLUE_DK)))
         if e == 2:
             pg.subtab()
-        pg.block(keys[0:4], pad=2); pg.block(keys[4:8], pad=2); pg.block(keys[8:12], pad=2); pg.block(keys[12:15], pad=2)
+        pg.block(keys[0:4], pad=1); pg.block(keys[4:8], pad=1); pg.block(keys[8:12], pad=1); pg.block(keys[12:15], pad=1)
     return pg
 
 

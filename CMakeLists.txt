@@ -9,7 +9,8 @@ endif()
 
 # Everything hidden, no STB_GNU_UNIQUE symbols: vavra.so must be unloadable (glibc pins a DSO exporting a UNIQUE symbol
 # NODELETE) and export nothing but VSTPluginMain. build.sh merges the libraries below into one archive.
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fvisibility=hidden -fvisibility-inlines-hidden -fno-gnu-unique")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fvisibility=hidden -fvisibility-inlines-hidden")
+add_compile_options("$<$<COMPILE_LANG_AND_ID:CXX,GNU>:-fno-gnu-unique>")
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fvisibility=hidden")
 
 # gearmulator pieces the microQ emulation needs (vendored in src/gearmulator, see src/VENDORED.md)
@@ -39,6 +40,27 @@ endif()
 add_library(vavra_dsp STATIC src/dsp/vavra_engine.cpp)
 target_include_directories(vavra_dsp PUBLIC ${GM}/framework ${GM}/cpu ${GM}/cpu/dsp56300 ${GM}/waldi/common ${GM}/waldi/microq src/dsp ${MPC_VST}/wrapper)
 target_link_libraries(vavra_dsp PUBLIC mqLib wLib hardwareLib 68kEmu synthLib baseLib)
+
+set(MPC_SDK "${CMAKE_CURRENT_SOURCE_DIR}/vendor/mpc-plugin-builder-sdk" CACHE PATH "MPC Plugin SDK checkout")
+option(VAVRA_BETA "Build the side-by-side beta identity" OFF)
+set(VAVRA_VERSION 10000 CACHE STRING "Numeric VST plugin version")
+add_library(vavra_plugin MODULE EXCLUDE_FROM_ALL src/VavraPlugin.cpp)
+set_target_properties(vavra_plugin PROPERTIES PREFIX "" OUTPUT_NAME "vavra")
+target_include_directories(vavra_plugin PRIVATE "${MPC_SDK}/framework")
+target_link_libraries(vavra_plugin PRIVATE vavra_dsp pthread ${CMAKE_DL_LIBS} m)
+target_compile_definitions(vavra_plugin PRIVATE VAVRA_VERSION=${VAVRA_VERSION} $<$<BOOL:${VAVRA_BETA}>:VAVRA_BETA>)
+target_compile_options(vavra_plugin PRIVATE -Wall -Wextra -ffunction-sections -fdata-sections
+  $<$<CONFIG:Release>:-O2>
+  $<$<CXX_COMPILER_ID:GNU>:-Wno-format-truncation>)
+if(CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  target_compile_options(vavra_plugin PRIVATE -mcpu=cortex-a76)
+endif()
+set_property(TARGET vavra_plugin APPEND PROPERTY LINK_DEPENDS "${MPC_SDK}/tools/exports.map")
+target_link_options(vavra_plugin PRIVATE -Wl,--gc-sections
+  "-Wl,--version-script=${MPC_SDK}/tools/exports.map"
+  $<$<CXX_COMPILER_ID:GNU>:-Wl,--exclude-libs,ALL>
+  $<$<CXX_COMPILER_ID:GNU>:-static-libstdc++>
+  $<$<CXX_COMPILER_ID:GNU>:-static-libgcc>)
 
 add_executable(vavra_engine_test test/engine_test.cpp)
 target_link_libraries(vavra_engine_test PRIVATE vavra_dsp)
