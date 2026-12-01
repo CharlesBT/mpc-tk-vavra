@@ -48,6 +48,7 @@ namespace wLib
 		void ucThreadTerminated();
 
 		void sendMidi(const synthLib::SMidiEvent& _ev);
+		bool hasPendingMidiInput();
 		void receiveMidi(std::vector<uint8_t>& _data);
 
 		uint32_t getEsaiFrameIndex() const { return m_esaiFrameIndex; }

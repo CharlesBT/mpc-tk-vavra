@@ -39,6 +39,9 @@ namespace synthLib
 				m_overflow.pop_front();
 		}
 
+		// The producer also owns events that have not reached the ring yet.
+		bool hasPendingInput() const { return !m_overflow.empty() || !m_ring.empty(); }
+
 		// DSP thread
 		bool empty() const { return m_ring.empty(); }
 		const SMidiEvent& front() const { return m_ring.front(); }

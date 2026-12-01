@@ -168,6 +168,11 @@ namespace wLib
 		m_midiIn.push_back(_ev);
 	}
 
+	bool Hardware::hasPendingMidiInput()
+	{
+		return m_midiIn.hasPendingInput() || getMidi().hasPendingInput();
+	}
+
 	void Hardware::receiveMidi(std::vector<uint8_t>& _data)
 	{
 		getMidi().read(_data);

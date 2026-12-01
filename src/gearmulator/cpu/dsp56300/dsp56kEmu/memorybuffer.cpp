@@ -149,9 +149,10 @@ namespace dsp56k
 		// now map memory pointers for X, Y and P that are in external SRAM and are shared
 		// The host sees them as separate memory addresses that are next to the next to internal XYP pointers
 		// but in reality they point to the same portion of physical memory
-		auto xShared = m_mmu.mapRegion(backingByteOffset, externalAreaSize * sizeof(TWord), hostPtrX);
-		auto yShared = m_mmu.mapRegion(backingByteOffset, externalAreaSize * sizeof(TWord), hostPtrY);
-		auto pShared = m_mmu.mapRegion(backingByteOffset, externalAreaSize * sizeof(TWord), hostPtrP);
+		// The external range is sized for AAR translation and only partly used by the firmware.
+		auto xShared = m_mmu.mapRegion(backingByteOffset, externalAreaSize * sizeof(TWord), hostPtrX, true);
+		auto yShared = m_mmu.mapRegion(backingByteOffset, externalAreaSize * sizeof(TWord), hostPtrY, true);
+		auto pShared = m_mmu.mapRegion(backingByteOffset, externalAreaSize * sizeof(TWord), hostPtrP, true);
 
 		if(!xShared || !yShared || !pShared)
 			return;
@@ -167,9 +168,9 @@ namespace dsp56k
 		{
 			auto size = std::min(totalDspAreaSize - actualDspAddress, invalidDspMemoryBlockSize);
 
-			const auto px = m_mmu.mapRegion(backingByteOffset, size * sizeof(TWord), hostPtrX);
-			const auto py = m_mmu.mapRegion(backingByteOffset, size * sizeof(TWord), hostPtrY);
-			const auto pp = m_mmu.mapRegion(backingByteOffset, size * sizeof(TWord), hostPtrP);
+			const auto px = m_mmu.mapRegion(backingByteOffset, size * sizeof(TWord), hostPtrX, true);
+			const auto py = m_mmu.mapRegion(backingByteOffset, size * sizeof(TWord), hostPtrY, true);
+			const auto pp = m_mmu.mapRegion(backingByteOffset, size * sizeof(TWord), hostPtrP, true);
 
 			if(!px || !py || !pp)
 				return;
