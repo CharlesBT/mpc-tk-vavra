@@ -5,5 +5,13 @@
     "firmware": "MPC OS 3.10.1",
     "date": "2026-11-15",
     "note": "Tested as the beta build (Vavra 2 Beta, own uid) from VST2 Plugins: loads, plays, MAIN and BANKS, RANDOM, the +FAV keyboard (open / cancel), the three skins. Not tried on the device: a 0.1.0 project (tested offline with a real 0.1.0 chunk), save/reload, the install.sh upgrade."
+  },
+  {
+    "version": "1.1.0",
+    "device": "MPC One Gen 2",
+    "firmware": "MPC OS 3.10.1.12",
+    "date": "2026-12-01",
+    "binarySha256": "005a4b426140e0fdf1176143d5c9fdb64cb10bd3fd70545dbca79767eb6f9734",
+    "note": "VST2 Plugins, Release ARM64, SDK 1.1, 32,768-frame DSP rings. The engine and DSP memory tests passed. Three on-device VST host runs passed at 44.1 and 48 kHz, including bounce cancellation and return to live playback. In the MPC application, all four physical Q-Links in the MAIN Filter 1 group changed their assigned controls. The Arranger created an eight-second stereo 24-bit WAV at 44.1 kHz from a four-bar project with two Vavra tracks. All four expected attacks were present and both instances reported zero late events, dropped events and missing frames. The clip started at tick zero and played on both channels after saving and reopening with both Vavra tracks muted. OpenMPC installation and Vavra 1.1.0 on other Gen 2 models remain unverified."
   }
 ]

@@ -4,8 +4,8 @@
   waldi/common/wLib, waldi/microq/mqLib): from https://github.com/charlesvestal/gearmulator commit `69981792efa44114aaafda91bed69faa4c96fc64`
   (a snapshot of dsp56300/gearmulator, "bump version to .20", the same snapshot as Xenia for MPC), with its submodules `source/cpu/dsp56300` at
   `848923e5f6faa481405d034072715a589e6b3326` (asmjit `3577608cab0bc509f856ebf6e41b2f9d9f71acc4`) and `source/cpu/mc68k` at
-  `c0766a6b88f9bf6d3feae44fb0ec3da5b637065c`. GPL-3.0, unmodified. Only the microQ subset is vendored ("mqLib" is gearmulator's Vavra): no JUCE,
-  no editor, no other synth. The layout is gearmulator's own, so a re-vendor is a plain copy.
+  `c0766a6b88f9bf6d3feae44fb0ec3da5b637065c`. GPL-3.0. Only the microQ subset is vendored. Vavra 1.1.0 adds local changes for
+  demand-paged DSP memory, optional smaller DSP audio rings and MIDI queue inspection during offline rendering.
 - `skin/parameterDescriptions_mq.json`: gearmulator's `source/waldi/microq/mqJucePlugin/parameterDescriptions_mq.json` (the microQ parameter table
   the Vavra editor is built from, with its "singledump" packet that gives the bit fields), unmodified. `tools/gen_params.py` reads it.
 - `skin/mqDefault/`: two images of the "mqDefault" skin of gearmulator's Vavra plugin (theusualsuspects): `mqDefaultBG.png` and
