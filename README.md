@@ -149,16 +149,15 @@ VAVRA_THEMES=microq tools/package_310.sh 1.1.0
 # dist/Vavra-1.1.0-VST2-Plugins-microq.zip
 ```
 
-`alt` and `phoenix` are also available as single themes. In these packages the SKIN key is hidden. To compare animation density,
-generate another skin with `VAVRA_KNOB_FRAMES=101 VAVRA_DIAL_FRAMES=64`. The current defaults are 49 and 32. Set
-`VAVRA_SKIN_OUT` to a separate output directory to keep both versions and compare them with the same ARM64 binary.
+`alt` and `phoenix` are also available as single themes. In these packages the SKIN key is hidden. The standard skin uses 101
+knob frames and 64 data-dial frames. Set `VAVRA_SKIN_OUT` to use a separate output directory for skin comparisons.
 
 ```sh
 python3 tests/skin_graphics_test.py "/path/to/original/Plugin Skins" "/path/to/optimized/Plugin Skins"
 ```
 
-The check compares background pixels, option button geometry, asset deduplication and Q-Links, and reports the decoded image size.
-Pass `--theme microq` for the one-theme package or `--knob-frames 101 --dial-frames 64` for the full-frame comparison.
+The check compares backgrounds, menu frames, button states, full-density animation frames and Q-Links. It also checks asset
+deduplication and reports decoded image size. Pass `--theme microq` for the one-theme package.
 
 Both installation formats package the same SDK binary with release UID `VavQ`. The project chunk loader still accepts chunks
 from version 0.1.0, and the original parameter indices are defined in `params.lock`. The old wrapper can be built with

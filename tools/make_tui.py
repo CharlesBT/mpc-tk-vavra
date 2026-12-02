@@ -29,15 +29,8 @@ KNOB_SIZES = (KNOB, BIG)
 DIAL = 250
 
 
-def frame_count(variable, default, size):
-    count = int(os.environ.get(variable, default))
-    if not 2 <= count <= 16384 // size:
-        sys.exit(f"{variable} must be between 2 and {16384 // size}")
-    return count
-
-
-KNOB_FRAMES = frame_count("VAVRA_KNOB_FRAMES", 49, BIG)
-DIAL_FRAMES = frame_count("VAVRA_DIAL_FRAMES", 32, DIAL)
+KNOB_FRAMES = 101
+DIAL_FRAMES = 64
 
 
 def kname(kind, size):
@@ -146,31 +139,36 @@ def label(b, key, h=22, colour=None, just="horizontallyCentred verticallyCentred
     return entry("label", "Label", {"version": 1, "textStyle": text_style(h, colour, just, style), "type": "Value", "handleName": "Data"}, b, P(key))
 
 
-def static_label(b, text, h, colour, just="horizontallyCentred verticallyCentred"):
-    # MPC OS 3.10.1 leaves static labels blank inside a menu if the handle is Invalid.
-    return entry(text, "Label", {"version": 1, "textStyle": text_style(h, hexcol(colour), just, "Bold"),
-                                "type": "Text", "handleName": "Data", "text": text}, b)
-
-
 def focus_style():
     """the focus outline in the current theme's caption colour"""
     return {"version": 1, "backgroundColour": "00000000", "outlineColour": hexcol(A.BLUE_DK), "backgroundInset": 4.0, "outlineThickness": 2.0}
 FIELDS = set()                                         # (w, h) of every display field that steps a value (display_row)
 FIELD_KEY = {"bank_name": "bank_index", "preset_name": "preset"}
 DIAL_STRIP = f"dial_vv_{DIAL_FRAMES}f.png"
+DIAL_ART = {}
 
 
 def knob_strip_name(kind, size):
     return f"{kname(kind, size)}_{KNOB_FRAMES}f.png"
 
 
+def invisible_slider(name, b, orientation):
+    ts = {"version": 1, "font": {"version": 1, "name": "Roboto", "style": "Regular", "height": 20.0}, "colour": "00000000",
+          "justification": "horizontallyCentred verticallyCentred", "case": "Original"}
+    return entry(name, "Knob", {"version": 4, "knobType": "ValueSlider", "textStyle": ts, "dragOrientation": orientation,
+                                "handleName": "Data"}, b)
+
+
 def definitions():
+    knob_actions = [act("Mouse Down", "Q-Link"), act("Double Click", "Show Overlay", "knob overlay"),
+                    act("Enter Pressed", "Show Overlay", "knob overlay")]
+
     def knob_def(strip, size, frames):
         return component([
             entry("focus", "Focus", focus_style(), "-6 -6 %d %d" % (size + 12, size + 12), visible="WhenFocussed"),
             entry("knob", "Knob", {"version": 3, "knobType": "FilmStrip", "filmStrip": ASSETS[strip], "numFrames": frames, "invert": False,
                                    "dragOrientation": "Vertical", "handleName": "Data"}, "0 0 %d %d" % (size, size)),
-        ], actions=[act("Mouse Down", "Q-Link"), act("Double Click", "Show Overlay", "knob overlay"), act("Enter Pressed", "Show Overlay", "knob overlay")])
+        ], actions=knob_actions)
     overlay = component([entry("overlay", "KnobOverlay", Obj(
         ("version", 2), ("version", 1),
         ("actions", [{"version": 1, "onAction": "Focus Lost", "handler": "Focus Lost", "handleName": "Focus Lost", "additionalData": ""}]),
@@ -183,15 +181,16 @@ def definitions():
         for size in KNOB_SIZES:
             for kind in ("", "_red", "_bi"):
                 out.append({"key": pre + kname(kind, size), "value": knob_def(pre + knob_strip_name(kind, size), size, KNOB_FRAMES)})
-        out.append({"key": pre + "vdial", "value": knob_def(pre + DIAL_STRIP, DIAL, DIAL_FRAMES)})
+        out.append({"key": pre + "vdial", "value": component([
+            entry("focus", "Focus", focus_style(), f"-6 -6 {DIAL + 12} {DIAL + 12}", visible="WhenFocussed"),
+            *DIAL_ART[t],
+            invisible_slider("knob", f"0 0 {DIAL} {DIAL}", "Vertical"),
+        ], actions=knob_actions)})
     A.set_theme(THEMES[0])
     for w, h in sorted(FIELDS):      # an invisible value slider over a live name: the data wheel, a Q-Link or a drag steps it
-        ts = {"version": 1, "font": {"version": 1, "name": "Roboto", "style": "Regular", "height": 20.0}, "colour": "00000000",
-              "justification": "horizontallyCentred verticallyCentred", "case": "Original"}
         out.append({"key": "lcdfield%dx%d" % (w, h), "value": component([
             entry("focus", "Focus", focus_style(), "0 0 %d %d" % (w, h), visible="WhenFocussed"),
-            entry("field", "Knob", {"version": 4, "knobType": "ValueSlider", "textStyle": ts, "dragOrientation": "Horizontal",
-                                    "handleName": "Data"}, "0 0 %d %d" % (w, h)),
+            invisible_slider("field", f"0 0 {w} {h}", "Horizontal"),
         ], actions=[act("Mouse Down", "Q-Link")])})
     return out
 
@@ -225,26 +224,45 @@ def hit_zone(kids, key, x, y, w, h):
 
 
 PICK_DEFS = {}
+CAPTION_DEFS = {}
 
 
 def pick_panel_frame(w, h):
     """Draw the panel with native fills and shared rounded corners."""
-    corner = 10
+    fill_inset = 10
+    corner = fill_inset + 6  # Cover the rounded ends of the MPC's solid fills.
     frame = A.list_panel_frame(2 * corner + 1, 2 * corner + 1)
-    middle_w, middle_h = w - 2 * corner, h - 2 * corner
+    middle_w, middle_h = w - 2 * fill_inset, h - 2 * fill_inset
     kids = [
-        image("outer fill", f"{corner} 0 {middle_w} {h}", colour=hexcol(A.SEL)),
-        image("outer fill", f"0 {corner} {w} {middle_h}", colour=hexcol(A.SEL)),
-        image("inner fill", f"{corner} 3 {middle_w} {h - 6}", colour=hexcol(A.BLUE)),
-        image("inner fill", f"3 {corner} {w - 6} {middle_h}", colour=hexcol(A.BLUE)),
+        image("outer fill", f"{fill_inset} 0 {middle_w} {h}", colour=hexcol(A.SEL)),
+        image("outer fill", f"0 {fill_inset} {w} {middle_h}", colour=hexcol(A.SEL)),
+        image("inner fill", f"{fill_inset} 3 {middle_w} {h - 6}", colour=hexcol(A.BLUE)),
+        image("inner fill", f"3 {fill_inset} {w - 6} {middle_h}", colour=hexcol(A.BLUE)),
     ]
     for row, y in enumerate((0, h - corner)):
         for col, x in enumerate((0, w - corner)):
             sx, sy = col * (corner + 1), row * (corner + 1)
             part = save(frame.crop((sx, sy, sx + corner, sy + corner)), f"list_frame_{row}_{col}.png")
             kids.append(image("corner", f"{x} {y} {corner} {corner}", part))
-    kids.append(static_label(f"16 0 {w - 92} 46", "SELECT", 32, A.ON_BLUE, "left verticallyCentred"))
+    title = A.text_img("SELECT", 20, A.ON_BLUE, slant=0.2)
+    kids.append(image("title", f"16 {23 - title.height // 2} {title.width} {title.height}", save(title, "list_title.png")))
     return kids
+
+
+def pick_caption(text, name, x, y, backgrounds, size, radio):
+    off, on = backgrounds
+    w, h = off.size
+    normal = A.list_key(w, h, text, False, size)
+    active = A.list_key(w, h, text, True, size)
+    diff = ImageChops.lighter(ImageChops.difference(normal, off), ImageChops.difference(active, on))
+    box = diff.convert("RGB").getbbox()
+    if not box:
+        return []
+    left, top, right, bottom = box
+    b = f"{x + left} {y + top} {right - left} {bottom - top}"
+    data = dict(radio, onImage=save(active.crop(box), f"{name}_on.png"), offImage=save(normal.crop(box), f"{name}_off.png"))
+    # The caption and its backing are native radio buttons bound to the same option.
+    return [entry("caption", "Button", data, b)]
 
 
 def pick_panel(key, opts):
@@ -259,25 +277,26 @@ def pick_panel(key, opts):
     rows = -(-len(opts) // cols)
     cw = 260 if cols == 1 else min(236, (1240 - 16) // cols - gap)
     pw, ph = cols * (cw + gap) + gap + 12, hdr + rows * (ch + gap) + gap + 10
-    ck = tag("list_%d_%s" % (len(opts), hashlib.md5("|".join(opts).encode()).hexdigest()[:8]))
+    list_name = "list_%d_%s" % (len(opts), hashlib.md5("|".join(opts).encode()).hexdigest()[:8])
+    ck = tag(list_name)
     if ck not in PICK_DEFS:
         kids = pick_panel_frame(pw, ph)
         size = 16 if cw >= 200 else 14
-        on = save(A.list_key(cw, ch, None, True), f"list_key_{cw}x{ch}_on.png")
-        off = save(A.list_key(cw, ch, None, False), f"list_key_{cw}x{ch}_off.png")
-        for i, o in enumerate(opts):
+        off = A.list_key(cw, ch, "", False, size)
+        on = A.list_key(cw, ch, "", True, size)
+        off_image = save(off, f"list_key_{cw}x{ch}_off.png")
+        on_image = save(on, f"list_key_{cw}x{ch}_on.png")
+        captions = []
+        for i, option in enumerate(opts):
             r, c = i % rows, i // rows                 # down the columns
             x, y = 8 + gap + c * (cw + gap), hdr + r * (ch + gap)
-            inset = A.LIST_KEY_INSET
-            text_box = f"{x + inset} {y + inset} {cw - 2 * inset} {ch - 2 * inset}"
-            fill = f"{x + inset - 1} {y + inset - 1} {cw - 2 * inset + 2} {ch - 2 * inset + 2}"
-            kids.append(image("option fill", fill, colour=hexcol(A.CREAM)))
-            h = A.fit(o, size, cw - 2 * inset).size / TUI_PX
-            kids.append(static_label(text_box, o, h, A.INK))
-            # Paint the full-size Button last, so the text and fill sit below the touch target.
-            kids.append(entry("opt %d" % i, "Button", {"version": 2, "onImage": on, "offImage": off, "buttonId": i, "numButtonsInGroup": len(opts),
-                                                        "handleName": "Data", "gestureBehaviour": GESTURE},
-                              f"{x} {y} {cw} {ch}"))
+            radio = {"version": 2, "onImage": on_image, "offImage": off_image, "buttonId": i, "numButtonsInGroup": len(opts),
+                     "handleName": "Data", "gestureBehaviour": GESTURE}
+            captions.extend(pick_caption(option, f"{list_name}_{i}", x, y, (off, on), size, radio))
+            kids.append(entry("opt %d" % i, "Button", radio, f"{x} {y} {cw} {ch}"))
+        caption_type = tag("captions_" + list_name)
+        CAPTION_DEFS[caption_type] = component(captions, ignore=True)
+        kids.append(entry("captions", caption_type, {"version": 1, "handleName": "Data"}, f"0 0 {pw} {ph}"))
         xon = save(A.list_key(56, 34, "X", True, 18), "x_on.png")
         xoff = save(A.list_key(56, 34, "X", False, 18), "x_off.png")
         kids.append(entry("close", "Button", {"version": 2, "onImage": xon, "offImage": xoff, "buttonId": 0, "numButtonsInGroup": UI_STEPS,
@@ -907,7 +926,7 @@ def sample_text(key):
     return str(p.get("default", ""))
 
 
-def preview_image(im, data, box):
+def preview_image(im, data, box, frame=0):
     x, y, w, h = box
     colour = int(data["colour"], 16)
     if colour:
@@ -916,6 +935,9 @@ def preview_image(im, data, box):
     if data["image"]:
         with Image.open(os.path.join(OUT, data["image"])) as asset:
             asset = asset.convert("RGBA")
+            if data.get("imageType") == "FilmStrip":
+                height = asset.height // data["numFrames"]
+                asset = asset.crop((0, height * frame, asset.width, height * (frame + 1)))
             if asset.size != (w, h):
                 asset = asset.resize((w, h), Image.Resampling.BILINEAR)
             im.alpha_composite(asset, (x, y))
@@ -954,10 +976,11 @@ def preview(pages, arts, defs, open_list=None, sub=0, suffix="", keyboard=False)
             if (kb in hs) != keyboard and (keyboard or kb in hs):
                 continue
             if cd["type"].endswith("vdial"):
-                strip = defs[cd["type"]]["componentsData"][1]["componentData"]["data"]["filmStrip"]
-                st = Image.open(os.path.join(OUT, strip))
                 fr = round(19 * (DIAL_FRAMES - 1) / 63)
-                im.alpha_composite(st.crop((0, DIAL * fr, DIAL, DIAL * (fr + 1))).convert("RGBA"), (x, y))
+                for layer in defs[cd["type"]]["componentsData"]:
+                    if layer["componentData"]["type"] == "Image":
+                        sx, sy, sw, sh = map(int, layer["bounds"]["bounds"].split())
+                        preview_image(im, layer["componentData"]["data"], (x + sx, y + sy, sw, sh), fr)
             elif "vknob" in cd["type"]:
                 strip = defs[cd["type"]]["componentsData"][1]["componentData"]["data"]["filmStrip"]
                 st = Image.open(os.path.join(OUT, strip))
@@ -984,16 +1007,32 @@ def preview(pages, arts, defs, open_list=None, sub=0, suffix="", keyboard=False)
                     box = (x + sx, y + sy, sw, sh)
                     if child["type"] == "Image":
                         preview_image(im, data, box)
-                    elif child["type"] == "Label":
-                        preview_label(im, data, box, data["text"])
                     elif child["type"] == "Button":
                         lit = child["name"] != "close" and data["buttonId"] == selected
                         preview_image(im, {"colour": "0", "image": data["onImage" if lit else "offImage"]}, box)
+                    elif child["type"] in CAPTION_DEFS:
+                        for caption in CAPTION_DEFS[child["type"]]["componentsData"]:
+                            fx, fy, fw, fh = map(int, caption["bounds"]["bounds"].split())
+                            state = caption["componentData"]["data"]
+                            asset = state["onImage" if state["buttonId"] == selected else "offImage"]
+                            preview_image(im, {"colour": "0", "image": asset}, (x + sx + fx, y + sy + fy, fw, fh))
         for _, r in (pg.subs[sub] if sub < len(pg.subs) and not keyboard else []):   # the Q-Link outlines (the bounds overlay on)
             d.rectangle(r, outline=(255, 255, 255, 200), width=2)
         name = re.sub(r"[^a-z0-9]+", "_", pg.name.lower()).strip("_")
         im.convert("RGB").save(os.path.join(PREVIEW, "%s%s%s%s.png" % (name, suffix, "_list%d" % open_list if open_list else "",
                                                                        "_keyboard" if keyboard else "")))
+
+
+def changed_regions(changed, tile_width, tile_height):
+    w, h = changed.size
+    regions = []
+    for y in range(0, h, tile_height):
+        for x in range(0, w, tile_width):
+            part = changed.crop((x, y, min(x + tile_width, w), min(y + tile_height, h))).getbbox()
+            if part:
+                a, b, c, d = part
+                regions.append((x + a, y + b, x + c, y + d))
+    return regions
 
 
 def page_art(pg, base):
@@ -1003,16 +1042,16 @@ def page_art(pg, base):
     name = "bg_" + re.sub(r"[^a-z0-9]+", "_", pg.name.lower()).strip("_")
     art = pg.art.convert("RGB")
     changed = ImageChops.difference(art, base)
-    regions = []
-    for y in range(0, h, 80):
-        for x in range(0, w, 160):
-            part = changed.crop((x, y, min(x + 160, w), min(y + 80, h))).getbbox()
-            if part:
-                a, b, c, d = part
-                regions.append((x + a, y + b, x + c, y + d))
-    # Dense illustrated pages are cheaper to load as one image.
-    area = sum((x1 - x0) * (y1 - y0) for x0, y0, x1, y1 in regions)
-    if area >= w * h * 0.9:
+    full_page = [(0, 0, w, h)]
+    tile_sizes = ((160, 80), (128, 64), (128, 48), (96, 64), (256, 32), (256, 24), (320, 32))
+    layouts = [full_page, *(changed_regions(changed, tw, th) for tw, th in tile_sizes)]
+
+    def layout_cost(regions):
+        # Penalize extra layers so small pixel savings do not create many images and widgets.
+        return sum(4 * (x1 - x0) * (y1 - y0) + 8 * 1024 for x0, y0, x1, y1 in regions)
+
+    regions = min(layouts, key=layout_cost)
+    if regions == full_page:
         layers = [image("art", full_bounds, save(art, name + ".png"))]
     else:
         layers = [image("panel", full_bounds, save(base, "shared_panel.png"))]
@@ -1022,6 +1061,30 @@ def page_art(pg, base):
     return {"key": tag(name), "value": component(layers, ignore=True)}
 
 
+def dial_art():
+    strip = A.dial_strip(DIAL, frames=DIAL_FRAMES)
+    frames = [strip.crop((0, i * DIAL, DIAL, (i + 1) * DIAL)) for i in range(DIAL_FRAMES)]
+    first = frames[0]
+    difference = Image.new("RGBA", first.size)
+    for frame in frames[1:]:
+        difference = ImageChops.lighter(difference, ImageChops.difference(first, frame))
+    rgb = difference.convert("RGB").getbbox()
+    alpha = difference.getchannel("A").getbbox()
+    boxes = [b for b in (rgb, alpha) if b]
+    x, y = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    right, bottom = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    w, h = right - x, bottom - y
+    motion = Image.new("RGBA", (w, h * DIAL_FRAMES))
+    for i, frame in enumerate(frames):
+        motion.paste(frame.crop((x, y, right, bottom)), (0, i * h))
+    # Leave an alpha hole in the body so partially transparent pixels are painted only once.
+    body = first.copy()
+    body.paste((0, 0, 0, 0), (x, y, right, bottom))
+    return [image("dial body", f"0 0 {DIAL} {DIAL}", save(body, "dial_body.png")),
+            entry("dial motion", "Image", {"version": 2, "imageType": "FilmStrip", "colour": "0", "image": save(motion, DIAL_STRIP),
+                                           "numFrames": DIAL_FRAMES, "handleName": "Data"}, f"{x} {y} {w} {h}")]
+
+
 def build_pass():
     """one theme's pages: art, widgets, Q-Link blocks"""
     A.set_theme(THEME)
@@ -1029,7 +1092,7 @@ def build_pass():
         save(A.knob_strip(size, frames=KNOB_FRAMES), knob_strip_name("", size))
         save(A.knob_strip(size, frames=KNOB_FRAMES, red=True), knob_strip_name("_red", size))
         save(A.knob_strip(size, frames=KNOB_FRAMES, bipolar=True), knob_strip_name("_bi", size))
-    save(A.dial_strip(DIAL, frames=DIAL_FRAMES), DIAL_STRIP)
+    DIAL_ART[THEME] = dial_art()
     pages, arts, tabs, art_defs = [], {}, [], []
     base = A.panel().convert("RGB")
     for fn, (name, make) in enumerate(PAGES):
@@ -1080,6 +1143,7 @@ def main():
         print("controls on no Q-Link:", ", ".join(missing))
     repl = [{"key": P(k), "value": PARAMS[k]["options"]} for k in POPUPS]
     defs = definitions() + [{"key": k, "value": v[2]} for k, v in PICK_DEFS.items()]
+    defs.extend({"key": k, "value": v} for k, v in CAPTION_DEFS.items())
     for _, _, _, art_defs in passes:
         defs.extend(art_defs)
     tui = {"pageData": {"version": 1, "componentDefinitions": {"version": 2, "importFiles": [], "localComponentDefinitions": defs},

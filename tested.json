@@ -13,5 +13,13 @@
     "date": "2026-12-01",
     "binarySha256": "005a4b426140e0fdf1176143d5c9fdb64cb10bd3fd70545dbca79767eb6f9734",
     "note": "VST2 Plugins, Release ARM64, SDK 1.1, 32,768-frame DSP rings. The engine and DSP memory tests passed. Three on-device VST host runs passed at 44.1 and 48 kHz, including bounce cancellation and return to live playback. In the MPC application, all four physical Q-Links in the MAIN Filter 1 group changed their assigned controls. The Arranger created an eight-second stereo 24-bit WAV at 44.1 kHz from a four-bar project with two Vavra tracks. All four expected attacks were present and both instances reported zero late events, dropped events and missing frames. The clip started at tick zero and played on both channels after saving and reopening with both Vavra tracks muted. OpenMPC installation and Vavra 1.1.0 on other Gen 2 models remain unverified."
+  },
+  {
+    "version": "1.1.1",
+    "device": "MPC One Gen 2",
+    "date": "2026-12-02",
+    "binarySha256": "005a4b426140e0fdf1176143d5c9fdb64cb10bd3fd70545dbca79767eb6f9734",
+    "skinTuiSha256": "89c0484fe7c90289816b38b4997f2152810961ca96612abbb62d46f4c6d713fb",
+    "note": "Pre-release skin test via VST2 Plugins using the 1.1.0 ARM64 binary for both cold boots. The reference was the corrected three-theme skin with optimized backgrounds and full animation frames, before the dial and menu texture split. Vavra added 148,072 KiB to the tmpfs graphics cache with the reference and 124,036 KiB with the candidate. Host PSS was 399,686 KiB after both exercises. SHAPE and CUTOFF MOD capture regions matched the reference pixel for pixel in microQ. SHAPE was inspected in all three themes. Center and edge taps, preset dial drags in both directions, and all four physical MAIN Filter 1 Q-Links passed. The OpenMPC installation path was not part of this test."
   }
 ]
