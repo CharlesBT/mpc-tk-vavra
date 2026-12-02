@@ -49,6 +49,7 @@ namespace wLib
 
 		void sendMidi(const synthLib::SMidiEvent& _ev);
 		bool hasPendingMidiInput();
+		void setOfflineTiming(bool _offline);
 		void receiveMidi(std::vector<uint8_t>& _data);
 
 		uint32_t getEsaiFrameIndex() const { return m_esaiFrameIndex; }
@@ -72,7 +73,7 @@ namespace wLib
 
 		// timing
 		const double m_samplerateInv;
-		uint32_t m_esaiFrameIndex = 0;
+		std::atomic<uint32_t> m_esaiFrameIndex{0};
 		uint32_t m_lastEsaiFrameIndex = 0;
 		int64_t m_remainingUcCycles = 0;
 		double m_remainingUcCyclesD = 0;
@@ -100,8 +101,12 @@ namespace wLib
 		// clocked LFOs ran at the wrong rate
 		std::atomic<uint32_t> m_ucGrantedFrame{0};
 		std::atomic<bool> m_ucGranting{false};		// from the first grant until the UC stops
-		std::atomic<bool> m_ucWaitsForDsp{false};	// the UC waits in ucYieldLoop, no frame limit meanwhile
+		std::atomic<bool> m_ucWaitsForDsp{false};	// the UC waits in ucYieldLoop
 		std::atomic<bool> m_dspWaitsForUc{false};	// the DSP waits in onEsaiCallback, see wakeDspIfWaiting
+
+		std::atomic<bool> m_offlineTiming{false};
+		// Limit how far the DSP runs while the UC is waiting on it during a bounce.
+		std::atomic<uint32_t> m_ucWaitFrame{0};
 
 		// Paired with m_processAudioCv/Mutex.  The audio callback flips this
 		// to true for the duration of a buffer; ucYieldLoop uses it to decide

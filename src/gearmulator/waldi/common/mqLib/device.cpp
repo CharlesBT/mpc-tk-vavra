@@ -155,6 +155,11 @@ namespace mqLib
 		return m_mq.getHardware()->hasPendingMidiInput();
 	}
 
+	void Device::setOfflineTiming(const bool _offline)
+	{
+		m_mq.getHardware()->setOfflineTiming(_offline);
+	}
+
 	dsp56k::EsxiClock* Device::getDspEsxiClock() const
 	{
 		auto& mq = const_cast<MicroQ&>(m_mq);

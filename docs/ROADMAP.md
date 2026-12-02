@@ -21,8 +21,10 @@ Planned work, newest release first. Delete an item when it ships.
   on the same saved arrangement. The archived 8-second standard WAV contained only brief signals. With demand-driven rendering,
   both builds produced an 8-second stereo WAV in the Arranger with all four attacks and no missing frames on either instance.
   At 44.1 kHz, the bounce attacks differed from live playback by at most 49 frames with the standard rings and 147 frames with
-  the smaller rings. Both audio tracks played in stereo after reopening with the source tracks muted. Keep 32,768 frames as the
-  default pending tests on other supported Gen 2 models.
+  the smaller rings. Both audio tracks played in stereo after reopening with the source tracks muted. With Gearmulator 2.2.28,
+  tighter 68k/DSP synchronization and a firmware preroll reduced the maximum attack variation across five 4,096-frame bounces
+  on MPC One Gen 2 from 288 to 48 frames (1.09 ms at 44.1 kHz). The maximum difference from the 32,768-frame reference was also
+  48 frames. The build now defaults to 4,096 frames. `-DVAVRA_SMALL_DSP_RINGS=OFF` selects 32,768 frames.
 - **Cutoff on a held note.** On the MPC One Gen 2, Init Sound V1.3 gave the same result with the reference and both optimized builds.
   The parameter value changed during the held note, while the measured audio level remained at the value set on the note attack.
   The engine regression test now checks the audible cutoff change on fresh note attacks.
