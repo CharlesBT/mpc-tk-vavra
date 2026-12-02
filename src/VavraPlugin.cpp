@@ -1,5 +1,5 @@
 // Vavra for MPC: the native front end (framework/mpc_plugin.h) around the Vavra engine (src/dsp/vavra_engine.cpp: gearmulator's
-// Waldorf microQ emulation on its own emulator thread, rendering 44.1 kHz int16 stereo into a ring). Copied from Xenia's front end
+// Waldorf microQ emulation on its own emulator thread, rendering 44.1 kHz float stereo into a ring). Copied from Xenia's front end
 // (the same engine design), minus its PLAY knobs, RANDOM and skin switch, plus the host's transport and the engine's own favourites.
 //
 // Signal flow: host MIDI (sample accurate) -> engine midi -> engine render (drains the ring) -> float outputs, through a linear
@@ -60,9 +60,13 @@ __attribute__((destructor)) static void finalizeDso() {
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <linux/futex.h>
 #include <mutex>
+#include <pthread.h>
 #include <string>
+#include <sys/syscall.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 
 #ifdef VAVRA_BETA
@@ -163,6 +167,7 @@ public:
     ~VavraPlugin() override
     {
         quit_.store(true);
+        wakeWorker();
         if (worker_.joinable()) worker_.join();
         if (inst_) eng_->destroy(inst_);
         delete[] held_;
@@ -182,6 +187,7 @@ public:
     {
         store(kUiParam, 0.0f);
         notifyUi_.store(true);
+        wakeWorker();
     }
 
     // ---- audio ----------------------------------------------------------------------------------------------------------------
@@ -361,7 +367,12 @@ public:
     }
 
     std::atomic<bool> loading_{false};   // set around an MPC chunk load (wrapped effSetChunk)
-    void requestResync() { resync_.store(true); }
+    void requestResync() { resync_.store(true); wakeWorker(); }
+    void wakeWorker()
+    {
+        if (workerWake_.exchange(1, std::memory_order_acq_rel) == -1)
+            syscall(SYS_futex, &workerWake_, FUTEX_WAKE_PRIVATE, 1, nullptr, nullptr, 0);
+    }
     void startProcessing() { bounce_.start(); traceBlocks_ = traceNotes_ = traceOnsets_ = 0; traceLifecycle("start", 0); }
     void stopProcessing() { traceLifecycle("stop", 0); bounce_.stop(); endBounce(true); }
     void hostBlockSize(VstIntPtr size) { bounce_.resize(); traceLifecycle("block size", size); }
@@ -513,7 +524,7 @@ private:
         if (!inst_ || !isState(s)) return;
         engineSet("state", s.c_str());
         if (!engineReady()) { std::lock_guard<std::mutex> g(stateMu_); pendingState_ = s; }
-        resync_.store(true);
+        requestResync();
     }
 
     void sendValue(int index, float v)
@@ -570,10 +581,28 @@ private:
 
     void workerMain()
     {
+        pthread_setname_np(pthread_self(), "Vavra UI");
+        constexpr int activeMs = 350; // Include the 300 ms parameter settle window.
+        auto activeUntil = nowMs() + activeMs;
+        auto lastTick = std::chrono::steady_clock::now();
         while (!quit_.load())
         {
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            const int delayMs = nowMs() < activeUntil ? 10 : 50;
+            int idle = 0;
+            if (workerWake_.compare_exchange_strong(idle, -1, std::memory_order_acq_rel))
+            {
+                const timespec timeout{0, delayMs * 1000000L};
+                syscall(SYS_futex, &workerWake_, FUTEX_WAIT_PRIVATE, -1, &timeout, nullptr, 0);
+            }
+            if (workerWake_.exchange(0, std::memory_order_acq_rel) == 1)
+            {
+                if (quit_.load()) break;
+                std::this_thread::sleep_until(lastTick + std::chrono::milliseconds(10));
+                activeUntil = nowMs() + activeMs;
+            }
+            if (quit_.load()) break;
             tickOnce(false);
+            lastTick = std::chrono::steady_clock::now();
         }
     }
 
@@ -582,7 +611,6 @@ private:
     {
         if (!inst_) return;
         const long long now = nowMs();
-        ++tick_;
         const long long p0 = pend0At_.load();
         if (p0 && (force || now - p0 >= 40))
         {
@@ -629,8 +657,16 @@ private:
         }
         {
             std::lock_guard<std::mutex> g(skinMu_);
-            if (skinDirty_.exchange(false)) writeSkin(skin_.load());
-            else if (tick_ % 100 == 0) skin_.store(readSkin());                // another instance switched it (about once a second)
+            if (skinDirty_.exchange(false))
+            {
+                writeSkin(skin_.load());
+                nextSkinRead_ = now + 1000;
+            }
+            else if (now >= nextSkinRead_)
+            {
+                skin_.store(readSkin()); // Another instance may have changed the global skin.
+                nextSkinRead_ = now + 1000;
+            }
         }
         if (std::lround(get(kSkin)) != skin_.load()) pushValue(kSkin, (float)skin_.load());
         if (notifyUi_.exchange(false)) { t_pushing = kUiParam; notifyHostParameterChanged(kUiParam); t_pushing = -1; }
@@ -679,7 +715,9 @@ private:
 
         // text readouts: every 100 ms; a changed text bumps the counter (the host re-reads text when the value moves)
         bool textChanged = false;
-        if (force || full || tick_ % 10 == 0)
+        if (force || full || now >= nextTextRead_)
+        {
+            nextTextRead_ = now + 100;
             for (int i = 0; i < kNumParams; ++i)
             {
                 const PSpec& s = g_pspecs[i];
@@ -692,6 +730,7 @@ private:
                 counter_ = (counter_ + 1) % 1024;
                 pushValue(i, (float)counter_);
             }
+        }
         // Many values at once or new text: one display update, at most every 100 ms. Never periodically: it re-lists programs and
         // closes the PRESET menu.
         if (textChanged || changed > 8) wantDisplay_ = true;
@@ -815,6 +854,7 @@ private:
     std::string dataDir_;
     std::thread worker_;
     std::atomic<bool> quit_{false};
+    std::atomic<int> workerWake_{0};
     std::atomic<bool> resync_{true}, notifyUi_{false};
     std::atomic<long long> pend0At_{0};
     std::atomic<float> pend0Value_{0.0f};
@@ -852,7 +892,7 @@ private:
     float pcm_[kChunk * 2] = {0};   // float from the engine: a loud sound passes full scale instead of clipping
     uint32_t lastRev_ = 0;
     int counter_ = 0;
-    long tick_ = 0;
+    long long nextSkinRead_ = 0, nextTextRead_ = 0;
     bool wantDisplay_ = false;
     long long lastDisplay_ = 0;
 };
@@ -860,6 +900,15 @@ private:
 // The same entry as MPC_PLUGIN_ENTRY, plus a wrapped effSetChunk: an "MPCP" chunk loads with engine writes held back (the engine
 // state in its extra part is the truth); a 1.x chunk (the engine's state JSON) goes to the engine as before.
 namespace {
+void vavraSetParameter(AEffect* e, VstInt32 index, float value)
+{
+    mpc::detail::setParameter(e, index, value);
+    auto* p = static_cast<VavraPlugin*>(e->object);
+    if (p && index >= 0 && index < kNumParams && t_pushing != index && !p->loading_.load() &&
+        !(g_pspecs[index].flags & (kUi | kReserved)))
+        p->wakeWorker();
+}
+
 VstIntPtr vavraDispatcher(AEffect* e, VstInt32 opcode, VstInt32 index, VstIntPtr value, void* ptr, float opt)
 {
     auto* p = static_cast<VavraPlugin*>(e->object);
@@ -880,7 +929,9 @@ VstIntPtr vavraDispatcher(AEffect* e, VstInt32 opcode, VstInt32 index, VstIntPtr
         }
         return p->loadLegacy(static_cast<const char*>(ptr), (size_t)value) ? 1 : 0;
     }
-    return mpc::detail::dispatcher(e, opcode, index, value, ptr, opt);
+    const VstIntPtr result = mpc::detail::dispatcher(e, opcode, index, value, ptr, opt);
+    if (p && opcode == effSetProgram) p->wakeWorker();
+    return result;
 }
 } // namespace
 
@@ -900,6 +951,9 @@ extern "C" MPC_EXPORT AEffect* VSTPluginMain(audioMasterCallback host)
 {
     if (host != nullptr && host(nullptr, audioMasterVersion, 0, 0, nullptr, 0.0f) == 0) return nullptr;   // host is VST1 only
     AEffect* e = mpc::detail::createEffect(new VavraPlugin(), host);
-    if (e) e->dispatcher = vavraDispatcher;
+    if (e) {
+        e->dispatcher = vavraDispatcher;
+        e->setParameter = vavraSetParameter;
+    }
     return e;
 }
