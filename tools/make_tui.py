@@ -29,8 +29,11 @@ KNOB_SIZES = (KNOB, BIG)
 DIAL = 250
 
 
-KNOB_FRAMES = 101
-DIAL_FRAMES = 64
+ANIMATION = os.environ.get("VAVRA_SKIN_ANIMATION") or "full"
+if ANIMATION not in ("full", "reduced"):
+    sys.exit("VAVRA_SKIN_ANIMATION must be full or reduced")
+# Keep both endpoints and use every second knob frame and every third dial frame.
+KNOB_FRAMES, DIAL_FRAMES = (51, 22) if ANIMATION == "reduced" else (101, 64)
 
 
 def kname(kind, size):
@@ -146,6 +149,8 @@ FIELDS = set()                                         # (w, h) of every display
 FIELD_KEY = {"bank_name": "bank_index", "preset_name": "preset"}
 DIAL_STRIP = f"dial_vv_{DIAL_FRAMES}f.png"
 DIAL_ART = {}
+KNOB_ART = {}
+COMPACT_KNOBS = os.environ.get("VAVRA_COMPACT_KNOBS", "1") == "1"
 
 
 def knob_strip_name(kind, size):
@@ -164,11 +169,17 @@ def definitions():
                     act("Enter Pressed", "Show Overlay", "knob overlay")]
 
     def knob_def(strip, size, frames):
-        return component([
-            entry("focus", "Focus", focus_style(), "-6 -6 %d %d" % (size + 12, size + 12), visible="WhenFocussed"),
-            entry("knob", "Knob", {"version": 3, "knobType": "FilmStrip", "filmStrip": ASSETS[strip], "numFrames": frames, "invert": False,
-                                   "dragOrientation": "Vertical", "handleName": "Data"}, "0 0 %d %d" % (size, size)),
-        ], actions=knob_actions)
+        kids = [entry("focus", "Focus", focus_style(), f"-6 -6 {size + 12} {size + 12}", visible="WhenFocussed")]
+        full_bounds = f"0 0 {size} {size}"
+        if strip in KNOB_ART:
+            kids.extend(KNOB_ART[strip])
+            kids.append(invisible_slider("knob", full_bounds, "Vertical"))
+        else:
+            kids.append(entry("knob", "Knob",
+                              {"version": 3, "knobType": "FilmStrip", "filmStrip": ASSETS[strip],
+                               "numFrames": frames, "invert": False, "dragOrientation": "Vertical",
+                               "handleName": "Data"}, full_bounds))
+        return component(kids, actions=knob_actions)
     overlay = component([entry("overlay", "KnobOverlay", Obj(
         ("version", 2), ("version", 1),
         ("actions", [{"version": 1, "onAction": "Focus Lost", "handler": "Focus Lost", "handleName": "Focus Lost", "additionalData": ""}]),
@@ -982,11 +993,16 @@ def preview(pages, arts, defs, open_list=None, sub=0, suffix="", keyboard=False)
                         sx, sy, sw, sh = map(int, layer["bounds"]["bounds"].split())
                         preview_image(im, layer["componentData"]["data"], (x + sx, y + sy, sw, sh), fr)
             elif "vknob" in cd["type"]:
-                strip = defs[cd["type"]]["componentsData"][1]["componentData"]["data"]["filmStrip"]
-                st = Image.open(os.path.join(OUT, strip))
                 previous = 85 if "_red" in cd["type"] else 70 if "_bi" in cd["type"] else 45
                 fr = round(previous * (KNOB_FRAMES - 1) / 100)
-                im.alpha_composite(st.crop((0, w * fr, w, w * (fr + 1))).convert("RGBA"), (x, y))
+                for child in defs[cd["type"]]["componentsData"]:
+                    widget = child["componentData"]
+                    if widget["type"] == "Image":
+                        sx, sy, sw, sh = map(int, child["bounds"]["bounds"].split())
+                        preview_image(im, widget["data"], (x + sx, y + sy, sw, sh), fr)
+                    elif widget["data"].get("knobType") == "FilmStrip":
+                        with Image.open(os.path.join(OUT, widget["data"]["filmStrip"])) as st:
+                            im.alpha_composite(st.crop((0, h * fr, w, h * (fr + 1))).convert("RGBA"), (x, y))
             elif cd["type"] == "Image" and keyboard:
                 preview_image(im, cd["data"], (x, y, w, h))
             elif cd["type"] == "Label":
@@ -1061,9 +1077,8 @@ def page_art(pg, base):
     return {"key": tag(name), "value": component(layers, ignore=True)}
 
 
-def dial_art():
-    strip = A.dial_strip(DIAL, frames=DIAL_FRAMES)
-    frames = [strip.crop((0, i * DIAL, DIAL, (i + 1) * DIAL)) for i in range(DIAL_FRAMES)]
+def split_animation(strip, size, count, filename, body_name, name):
+    frames = [strip.crop((0, i * size, size, (i + 1) * size)) for i in range(count)]
     first = frames[0]
     difference = Image.new("RGBA", first.size)
     for frame in frames[1:]:
@@ -1071,28 +1086,44 @@ def dial_art():
     rgb = difference.convert("RGB").getbbox()
     alpha = difference.getchannel("A").getbbox()
     boxes = [b for b in (rgb, alpha) if b]
+    if not boxes:
+        return []
     x, y = min(b[0] for b in boxes), min(b[1] for b in boxes)
     right, bottom = max(b[2] for b in boxes), max(b[3] for b in boxes)
     w, h = right - x, bottom - y
-    motion = Image.new("RGBA", (w, h * DIAL_FRAMES))
+    if w * h * count + size * size >= size * size * count:
+        return []
+    motion = Image.new("RGBA", (w, h * count))
     for i, frame in enumerate(frames):
         motion.paste(frame.crop((x, y, right, bottom)), (0, i * h))
     # Leave an alpha hole in the body so partially transparent pixels are painted only once.
     body = first.copy()
     body.paste((0, 0, 0, 0), (x, y, right, bottom))
-    return [image("dial body", f"0 0 {DIAL} {DIAL}", save(body, "dial_body.png")),
-            entry("dial motion", "Image", {"version": 2, "imageType": "FilmStrip", "colour": "0", "image": save(motion, DIAL_STRIP),
-                                           "numFrames": DIAL_FRAMES, "handleName": "Data"}, f"{x} {y} {w} {h}")]
+    return [image(f"{name} body", f"0 0 {size} {size}", save(body, body_name)),
+            animation_layer(motion, count, filename, name, f"{x} {y} {w} {h}")]
+
+
+def animation_layer(strip, count, filename, name, bounds):
+    return entry(f"{name} motion", "Image", {"version": 2, "imageType": "FilmStrip", "colour": "0",
+                 "image": save(strip, filename), "numFrames": count, "handleName": "Data"}, bounds)
 
 
 def build_pass():
     """one theme's pages: art, widgets, Q-Link blocks"""
     A.set_theme(THEME)
     for size in KNOB_SIZES:
-        save(A.knob_strip(size, frames=KNOB_FRAMES), knob_strip_name("", size))
-        save(A.knob_strip(size, frames=KNOB_FRAMES, red=True), knob_strip_name("_red", size))
-        save(A.knob_strip(size, frames=KNOB_FRAMES, bipolar=True), knob_strip_name("_bi", size))
-    DIAL_ART[THEME] = dial_art()
+        for kind in ("", "_red", "_bi"):
+            strip = A.knob_strip(size, frames=KNOB_FRAMES, red=kind == "_red", bipolar=kind == "_bi")
+            filename = knob_strip_name(kind, size)
+            layers = split_animation(strip, size, KNOB_FRAMES, filename, filename[:-4] + "_body.png",
+                                     "knob") if COMPACT_KNOBS else []
+            if layers:
+                KNOB_ART[tag(filename)] = layers
+            else:
+                save(strip, filename)
+    dial = A.dial_strip(DIAL, frames=DIAL_FRAMES)
+    DIAL_ART[THEME] = split_animation(dial, DIAL, DIAL_FRAMES, DIAL_STRIP, "dial_body.png", "dial") or [
+        animation_layer(dial, DIAL_FRAMES, DIAL_STRIP, "dial", f"0 0 {DIAL} {DIAL}")]
     pages, arts, tabs, art_defs = [], {}, [], []
     base = A.panel().convert("RGB")
     for fn, (name, make) in enumerate(PAGES):

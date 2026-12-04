@@ -144,20 +144,53 @@ The standard package keeps all three themes. To package a single theme with the 
 `VAVRA_THEMES` value for the build and packaging commands. The package replaces the standard Vavra installation.
 
 ```sh
-VAVRA_THEMES=microq ./build.sh all 1.1.0
-VAVRA_THEMES=microq tools/package_310.sh 1.1.0
-# dist/Vavra-1.1.0-VST2-Plugins-microq.zip
+VAVRA_THEMES=microq ./build.sh all
+VAVRA_THEMES=microq tools/package_310.sh 1.1.1
+# dist/Vavra-1.1.1-VST2-Plugins-microq.zip
 ```
 
 `alt` and `phoenix` are also available as single themes. In these packages the SKIN key is hidden. The standard skin uses 101
 knob frames and 64 data-dial frames. Set `VAVRA_SKIN_OUT` to use a separate output directory for skin comparisons.
 
+To keep all three themes with lighter animations, build and package with `VAVRA_SKIN_ANIMATION=reduced`.
+The reduced skin keeps 51 knob frames and 22 data-dial frames, with the same control values and Q-Link assignments.
+It uses a separate build directory and ZIP name. Both skin variants use the standard instrument ID, so install one at a time.
+
+```sh
+VAVRA_SKIN_ANIMATION=reduced ./build.sh all
+VAVRA_SKIN_ANIMATION=reduced tools/package_310.sh 1.1.1
+# dist/Vavra-1.1.1-VST2-Plugins-reduced-animation.zip
+```
+
 ```sh
 python3 tests/skin_graphics_test.py "/path/to/original/Plugin Skins" "/path/to/optimized/Plugin Skins"
 ```
 
-The check compares backgrounds, menu frames, button states, full-density animation frames and Q-Links. It also checks asset
+The check compares backgrounds, menu frames, button states, retained animation frames and Q-Links. It also checks asset
 deduplication and reports decoded image size. Pass `--theme microq` for the one-theme package.
+To compare a full and reduced skin generated from the same source, pass `--animation-only --knob-frames 51 --dial-frames 22`.
+
+The skin splits a knob into a static body and a cropped 101-frame animation when the split
+saves decoded pixels. Set `VAVRA_COMPACT_KNOBS=0` to generate the full-frame knob layout for comparisons.
+Use `VAVRA_THEMES=microq` to generate the single-theme skin.
+
+### Engine performance comparisons
+
+Set `VAVRA_DEMAND_REFILL=1` when launching a test host to compare demand-driven live refill with
+the default polling cadence in the same module. `VAVRA_RINGLOG=1` reports live
+queue depth and underruns. The default is 4,096-frame DSP rings with standard frame storage.
+For memory comparisons, `VAVRA_COMPACT_DSP_FRAMES=ON` keeps the first two audio slots together
+and reserves separate storage for wider frames. `VAVRA_DSP_RING_FRAMES=2048` tests a smaller
+ring. `VAVRA_DSP_SLOT_LOG=1` reports the observed RX and TX slot counts at shutdown.
+See the [application reopen retest](docs/tests/2026-12-03-compact4096-hdi.md#reopen-retest-on-december-4)
+for the reason compact storage is opt-in.
+
+Build the `vavra_perf_test` CMake target on Linux and point `MPC_PLUGIN_FOLDER` at a test plugin
+folder containing the manifest and your ROM. For example, `vavra_perf_test /path/to/vavra.so held 2 12 44100 128`
+measures process and worker CPU, context switches, callback timing, onset and underruns. Use
+`paused`, `idle` or `patches` for the other workloads. To sample the JIT and microcontroller,
+run a separate capture with `DSP56K_PERF_JIT=1` and Linux `perf record`. Disable profiling and
+diagnostic logging for comparable timing runs.
 
 Both installation formats package the same SDK binary with release UID `VavQ`. The project chunk loader still accepts chunks
 from version 0.1.0, and the original parameter indices are defined in `params.lock`. The old wrapper can be built with

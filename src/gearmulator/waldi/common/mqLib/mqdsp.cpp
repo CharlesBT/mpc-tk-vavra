@@ -10,7 +10,6 @@
 #include "dsp56kDebugger/debugger.h"
 #endif
 
-#include "mc68k/hdi08.h"
 
 #include "dsp56kEmu/aar.h"
 
@@ -105,16 +104,11 @@ namespace mqLib
 		m_memory.save((_filename + "_Y.txt").c_str(), dsp56k::MemArea_Y);
 	}
 
-	void MqDsp::transferHostFlagsUc2Dsdp()
+	void MqDsp::publishUcHostFlags(const uint32_t _flags)
 	{
-		const uint32_t hf01 = m_hdiUC.icr() & 0x18;
-
-		if (hf01 != m_hdiHF01)
-		{
-			waitDspRxEmpty();
-			m_hdiHF01 = hf01;
-			hdi08().setPendingHostFlags01(hf01);
-		}
+		waitDspRxEmpty();
+		m_hdiHF01 = _flags;
+		hdi08().setPendingHostFlags01(_flags);
 	}
 
 	void MqDsp::setBootCallbacks()
@@ -265,27 +259,24 @@ namespace mqLib
 		hdiTransferDSPtoUC();
 	}
 
-	bool MqDsp::hdiTransferDSPtoUC()
+	void MqDsp::receiveDspWord()
 	{
-		if (m_hdiUC.canReceiveData() && hdi08().hasTX())
-		{
-			auto v = hdi08().readTX();
-			++m_hdiDspToUcCount;
+		auto v = hdi08().readTX();
+		++m_hdiDspToUcCount;
 
-			// The DSP firmware reads Port C bit 4 AFTER sending its first HDI08
-			// response. On real VE hardware, the first response from expansion
-			// DSPs would be 0x000010 (VE identity) because Port C is physically
-			// tied high. In our emulation the timing differs, so we patch the
-			// first response for expansion DSPs to match real hardware behavior.
-			if (m_index > 0 && m_hdiDspToUcCount == 1 && v == 0x000001)
-				v = 0x000010;
+		// The expansion DSP sends its first response before reading Port C.
+		// Report the expansion identity it would see with Port C held high.
+		if (m_index > 0 && m_hdiDspToUcCount == 1 && v == 0x000001)
+			v = 0x000010;
 
-			if (v == g_magicEsaiPacket)
-				m_receivedMagicEsaiPacket = true;
-			m_hdiUC.writeRx(v);
-			return true;
-		}
+		if (v == g_magicEsaiPacket)
+			m_receivedMagicEsaiPacket = true;
+		m_hdiUC.writeRx(v);
+	}
+
 #if defined(_WIN32) && defined(_DEBUG)
+	void MqDsp::logBlockedDspTransfer()
+	{
 		// Rate-limited diagnostic: log only sustained transfer failures
 		if (hdi08().hasTX() && !m_hdiUC.canReceiveData())
 		{
@@ -296,9 +287,8 @@ namespace mqLib
 		{
 			m_hdiTransferFailCount = 0;
 		}
-#endif
-		return false;
 	}
+#endif
 
 	void MqDsp::hdiTransferUCtoDSP(dsp56k::TWord _word)
 	{

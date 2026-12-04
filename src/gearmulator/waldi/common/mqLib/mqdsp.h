@@ -6,12 +6,8 @@
 
 #include "dsp56kEmu/dspBootCode.h"
 
+#include "mc68k/hdi08.h"
 #include "wLib/wDsp.h"
-
-namespace mc68k
-{
-	class Hdi08;
-}
 
 namespace mqLib
 {
@@ -55,8 +51,25 @@ namespace mqLib
 		void dumpPMem(const std::string& _filename);
 		void dumpXYMem(const std::string& _filename) const;
 
-		void transferHostFlagsUc2Dsdp();
-		bool hdiTransferDSPtoUC();
+		void transferHostFlagsUc2Dsdp()
+		{
+			// The UC checks these after every instruction. Keep the unchanged path inline.
+			const uint32_t flags = m_hdiUC.icr() & (mc68k::Hdi08::Hf0 | mc68k::Hdi08::Hf1);
+			if (flags != m_hdiHF01)
+				publishUcHostFlags(flags);
+		}
+		bool hdiTransferDSPtoUC()
+		{
+			if (m_hdiUC.canReceiveData() && hdi08().hasTX())
+			{
+				receiveDspWord();
+				return true;
+			}
+#if defined(_WIN32) && defined(_DEBUG)
+			logBlockedDspTransfer();
+#endif
+			return false;
+		}
 		void hdiSendIrqToDSP(uint8_t _irq);
 
 		dsp56k::DSPThread& thread() { return *m_thread; }
@@ -72,6 +85,11 @@ namespace mqLib
 		uint32_t getIndex() const { return m_index; }
 
 	private:
+		void receiveDspWord();
+#if defined(_WIN32) && defined(_DEBUG)
+		void logBlockedDspTransfer();
+#endif
+		void publishUcHostFlags(uint32_t _flags);
 		void onUCRxEmpty(bool _needMoreData);
 		void hdiTransferUCtoDSP(dsp56k::TWord _word);
 		uint8_t hdiUcReadIsr(uint8_t _isr);
