@@ -37,6 +37,60 @@ static void testMmu(TWord value)
 	check(memory.ptrX()[externalEnd] == value, "scratch views have the same backing");
 }
 
+static void testBatchWrite()
+{
+	RingBuffer<unsigned, 4, true> ring;
+	for (unsigned i = 0; i < 3; ++i)
+	{
+		ring.push_back(i);
+		check(ring.pop_front() == i, "advance ring to the wrap boundary");
+	}
+	ring.emplace_back(3, [](size_t index, unsigned& entry) {
+		entry = static_cast<unsigned>(index) + 10;
+	});
+	ring.pop_front(3, [](size_t index, unsigned entry) {
+		check(entry == index + 10, "preserve each entry of a batch write across wraparound");
+	});
+	check(ring.empty(), "drain ring after a batch write");
+}
+
+template<typename Frame>
+static void testAudioRing()
+{
+	Audio::AudioRing<Frame> ring;
+	constexpr size_t frames = Audio::RingBufferSize * 2 + 19;
+	auto slots = [](size_t frame) {
+		return frame % 4 == 0 ? 0u : frame % 4 == 1 ? 2u : Audio::MaxSlotsPerFrame;
+	};
+	std::thread producer([&] {
+		for (size_t i = 0; i < frames; ++i)
+		{
+			ring.emplace_back([&](Frame& frame) {
+				frame.resize(slots(i));
+				for (size_t s = 0; s < frame.size(); ++s)
+					for (size_t w = 0; w < frame[s].size(); ++w)
+						frame[s][w] = static_cast<TWord>((i << 8) | (s << 3) | w);
+			});
+		}
+	});
+
+	auto verify = [&](size_t i, const Frame& frame) {
+		check(frame.size() == slots(i), "preserve DSP frame slot count");
+		for (size_t s = 0; s < frame.size(); ++s)
+			for (size_t w = 0; w < frame[s].size(); ++w)
+				check(frame[s][w] == static_cast<TWord>((i << 8) | (s << 3) | w), "preserve DSP slot data");
+	};
+	verify(0, ring.pop_front());
+	for (size_t i = 1; i < frames;)
+	{
+		const auto batch = std::min(frames - i, size_t{47});
+		ring.pop_front(batch, [&](size_t j, const Frame& frame) { verify(i + j, frame); });
+		i += batch;
+	}
+	producer.join();
+	check(ring.empty(), "drain audio ring after wraparound");
+}
+
 #ifdef __linux__
 static void testPartialMapping()
 {
@@ -71,6 +125,9 @@ static void testDemandPaging()
 
 int main()
 {
+	testBatchWrite();
+	testAudioRing<Audio::RxFrame>();
+	testAudioRing<Audio::TxFrame>();
 	for (TWord cycle = 0; cycle < 4; ++cycle)
 	{
 		std::thread first(testMmu, cycle + 1);
@@ -98,6 +155,5 @@ int main()
 		std::puts("SKIP: MCL_FUTURE is unavailable");
 	}
 #endif
-	std::printf("PASS: DSP memory, %u audio frames, %zu bytes per RX/TX queue pair\n",
-	            Audio::RingBufferSize, Audio::RingBufferSize * (sizeof(Audio::RxFrame) + sizeof(Audio::TxFrame)));
+	std::printf("PASS: DSP memory and RX/TX wraparound, %u audio frames\n", Audio::RingBufferSize);
 }

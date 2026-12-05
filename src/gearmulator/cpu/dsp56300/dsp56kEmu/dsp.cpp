@@ -83,8 +83,8 @@ namespace dsp56k
 		, perif({_pX, _pY})
 		, pcCurrentInstruction(0xffffff)
 		, m_execPeripheralsFunc(findExecPeripheralsFunc(_pX, _pY))
-		, m_jit(*this)
 		, m_interruptFunc(m_execPeripheralsFunc)
+		, m_jit(*this)
 		, m_disasm(m_opcodes)
 	{
 		assert(_pX != _pY && "cannot use the same peripherals twice");

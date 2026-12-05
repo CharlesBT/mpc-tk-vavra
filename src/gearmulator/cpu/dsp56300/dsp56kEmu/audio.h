@@ -7,7 +7,6 @@
 #include <functional>
 #include <memory>
 #include <vector>
-#include <array>
 #include <cstring> // memcpy
 
 #include "dsp56kBase/fastmath.h"
@@ -113,6 +112,96 @@ namespace dsp56k
 		using TxFrame = Frame<TxSlot>;
 		using RxFrame = Frame<RxSlot>;
 
+#ifdef VAVRA_DSP_RING_FRAMES
+		static constexpr uint32_t RingBufferSize = VAVRA_DSP_RING_FRAMES;
+#else
+		static constexpr uint32_t RingBufferSize = 32768;
+#endif
+
+#ifdef VAVRA_COMPACT_DSP_FRAMES
+		template<typename TFrame>
+		class AudioRing
+		{
+			using Slot = typename TFrame::Slot;
+			static constexpr size_t InlineSlots = 2;
+			static constexpr size_t ExtraSlots = MaxSlotsPerFrame - InlineSlots;
+			struct StoredFrame
+			{
+				std::array<Slot, InlineSlots> first;
+				uint32_t count;
+			};
+
+		public:
+			static constexpr size_t capacity() { return RingBufferSize; }
+			size_t size() const { return m_frames.size(); }
+			bool empty() const { return m_frames.empty(); }
+			bool full() const { return m_frames.full(); }
+			void waitNotEmpty() const { m_frames.waitNotEmpty(); }
+			void waitNotFull() const { m_frames.waitNotFull(); }
+
+			void push_back(const TFrame& _frame)
+			{
+				m_frames.emplace_back([&](StoredFrame& _stored)
+				{
+					_stored.count = _frame.size();
+					const auto first = std::min<size_t>(_stored.count, InlineSlots);
+					for (size_t s = 0; s < first; ++s)
+						_stored.first[s] = _frame[s];
+					for (size_t s = first; s < _stored.count; ++s)
+						m_extra[m_write * ExtraSlots + s - InlineSlots] = _frame[s];
+					m_write = (m_write + 1) & (RingBufferSize - 1);
+				});
+			}
+
+			template<typename Fill>
+			void emplace_back(const Fill& _fill)
+			{
+				TFrame frame;
+				_fill(frame);
+				push_back(frame);
+			}
+
+			TFrame pop_front()
+			{
+				TFrame frame;
+				m_frames.pop_front([&](const StoredFrame& _stored) { unpack(frame, _stored); });
+				return frame;
+			}
+
+			template<typename Read>
+			void pop_front(size_t _count, const Read& _read)
+			{
+				TFrame frame;
+				m_frames.pop_front(_count, [&](size_t _index, const StoredFrame& _stored)
+				{
+					unpack(frame, _stored);
+					_read(_index, frame);
+				});
+			}
+
+		private:
+			void unpack(TFrame& _frame, const StoredFrame& _stored)
+			{
+				_frame.resize(_stored.count);
+				const auto first = std::min<size_t>(_stored.count, InlineSlots);
+				for (size_t s = 0; s < first; ++s)
+					_frame[s] = _stored.first[s];
+				for (size_t s = first; s < _stored.count; ++s)
+					_frame[s] = m_extra[m_read * ExtraSlots + s - InlineSlots];
+				m_read = (m_read + 1) & (RingBufferSize - 1);
+			}
+
+			RingBuffer<StoredFrame, RingBufferSize, true, false> m_frames;
+			// Reserve the full format during construction. Leave extra slots untouched until the DSP uses them.
+			std::unique_ptr<Slot[]> m_extra{new Slot[RingBufferSize * ExtraSlots]};
+			size_t m_write = 0; // producer only
+			size_t m_read = 0;  // consumer only
+		};
+#else
+		template<typename TFrame>
+		using AudioRing = RingBuffer<TFrame, RingBufferSize, true, false>;
+#endif
+
 		// Callbacks receive a frame and a mutable frame index reference.
 		// The frame index is owned by Audio and initialized to 0.
 		// Callbacks are free to read and modify it to track position.
@@ -120,6 +209,7 @@ namespace dsp56k
 		using WriteTxCallback = std::function<void(uint64_t&, const TxFrame&)>;
 
 		explicit Audio(bool _useRingBuffers = true);
+		~Audio();
 
 		void terminate();
 
@@ -280,13 +370,6 @@ namespace dsp56k
 		auto& getAudioInputs() { return m_audioInputs; }
 		auto& getAudioOutputs() { return m_audioOutputs; }
 
-	public:
-#ifdef VAVRA_SMALL_DSP_RINGS
-		static constexpr uint32_t RingBufferSize = 4096;
-#else
-		static constexpr uint32_t RingBufferSize = 8192 * 4;
-#endif
-
 	protected:
 		void readRXimpl(RxFrame& _values);
 		void writeTXimpl(const TxFrame& _values);
@@ -308,9 +391,12 @@ namespace dsp56k
 
 		bool m_useRingBuffers;
 
-		RingBuffer<RxFrame, RingBufferSize, true, false> m_audioInputs;
-		RingBuffer<TxFrame, RingBufferSize, true, false> m_audioOutputs;
+		AudioRing<RxFrame> m_audioInputs;
+		AudioRing<TxFrame> m_audioOutputs;
 		size_t m_latency = 0;
+		const bool m_logSlots;
+		uint32_t m_maxInputSlots = 0;
+		uint32_t m_maxOutputSlots = 0;
 
 		std::atomic<bool> m_terminated{false};
 

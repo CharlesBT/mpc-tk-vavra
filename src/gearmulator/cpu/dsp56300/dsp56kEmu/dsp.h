@@ -103,18 +103,16 @@ namespace dsp56k
 		// set by terminate(), polled by the interpreter DO loop so that it can be left on shutdown
 		std::atomic<bool>				m_terminate{false};
 
-		TInterruptFunc					m_execPeripheralsFunc;
-
 		// these members are accessed via JIT asm code, keep them tightly together
-		Jit								m_jit;
+		const TInterruptFunc			m_execPeripheralsFunc;
+		TInterruptFunc					m_interruptFunc;
 		SRegs							reg;							// this is the base pointer that is used to access all surrounding members
 		uint64_t						m_instructions = 0;
 		uint64_t						m_cycles = 0;
 		ProcessingMode					m_processingMode = Default;
-		TInterruptFunc					m_interruptFunc;
-
 		const TJitFunc*					m_jitEntries = nullptr;
 		CCRCache						ccrCache;
+		Jit								m_jit;
 
 		// The lock-free ring buffer's counters are now atomic (release/acquire), so it is correct on ARM too -
 		// the old #ifdef HAVE_ARM64 workaround that forced the blocking (Lock=true) variant here is gone.
@@ -382,7 +380,7 @@ namespace dsp56k
 		const auto&		getJitEntries					() const			{ return m_jitEntries; }
 
 		const auto&		getInterruptFunc				() const			{ return m_interruptFunc; }
-		auto			getExecPeripheralsFunc			() const			{ return m_execPeripheralsFunc; }
+		const auto&		getExecPeripheralsFunc			() const			{ return m_execPeripheralsFunc; }
 
 		void			terminate						();
 
@@ -763,7 +761,7 @@ namespace dsp56k
 				// Sixteen-bit Arithmetic mode (FM 3.5.1.2): the scaled and limited 16-bit word goes to bus
 				// bits 15..0, bus bits 23..16 carry its sign extension. Limiting triggers exactly when the
 				// value does not fit into 48 bits, i.e. when EXT is not the sign extension of bit 47.
-				if( test < (-140737488355328ll << g_aluShift) )	// ff 8000 0000 0000
+				if( test < -(140737488355328ll << g_aluShift) )	// ff 8000 0000 0000
 				{
 					sr_set( CCR_L );
 					_dst = 0xff8000;
@@ -1004,7 +1002,7 @@ namespace dsp56k
 		{
 			scale(_src);
 			const int64_t test = _src.var;
-			if(test < (-140737488355328ll << g_aluShift))
+			if(test < -(140737488355328ll << g_aluShift))
 			{
 				sr_set(CCR_L);
 				_x = 0xff8000;

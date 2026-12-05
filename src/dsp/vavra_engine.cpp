@@ -833,6 +833,7 @@ void emu_main(Inst *in) {
     xlog("[emu] ready after %.1f s", std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count());
 
     static const bool bench = getenv("VAVRA_BENCH") != nullptr;
+    const bool pollRefill = getenv("VAVRA_DEMAND_REFILL") == nullptr;
     long long rep_ms = mono_ms();
     long slow_us = 0;
     uint32_t rep_drops = in->underruns.load();
@@ -888,15 +889,14 @@ void emu_main(Inst *in) {
         if (!bench) {
             const auto now = mono_ms();
             const uint32_t read = in->rd.load(std::memory_order_acquire);
-            if (read != last_read) {
+            if (pollRefill && read != last_read) {
                 last_read = read;
                 last_read_ms = now;
             }
             const uint32_t target = now < boost_until ? kBoostFill : kTargetFill;
             const uint32_t write = in->wr.load(std::memory_order_relaxed);
             if (write - read >= target) {
-                // Keep the live refill cadence while the host is consuming audio.
-                if (now - last_read_ms < kRefillIdleMs) {
+                if (pollRefill && now - last_read_ms < kRefillIdleMs) {
                     std::this_thread::sleep_for(std::chrono::microseconds(500));
                     continue;
                 }

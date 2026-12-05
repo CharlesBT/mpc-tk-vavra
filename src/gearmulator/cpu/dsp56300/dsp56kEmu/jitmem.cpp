@@ -736,8 +736,18 @@ namespace dsp56k
 
 		const RegGP temp(m_block);
 
-		a.mov(r64(temp), makePtr(temp, &dsp.getInterruptFunc(), sizeof(uint64_t)));
-		a.mov(r64(scratch), asmjit::Imm(periphFunc));
+		const auto expected = m_block.dspRegPool().makeDspPtr(&dsp.getExecPeripheralsFunc(), sizeof(uint64_t));
+		const auto active = m_block.dspRegPool().makeDspPtr(&dsp.getInterruptFunc(), sizeof(uint64_t));
+		// The two pointers sit together near the DSP register base. Load them in one
+		// instruction on the hot polling path while keeping the same interrupt test.
+		if (isValid(expected) && isValid(active) && expected.offset() >= -512 && expected.offset() <= 504 &&
+			(expected.offset() & 7) == 0 && active.offset() == expected.offset() + 8)
+			a.ldp(r64(scratch), r64(temp), expected);
+		else
+		{
+			a.mov(r64(temp), makePtr(temp, &dsp.getInterruptFunc(), sizeof(uint64_t)));
+			a.mov(r64(scratch), asmjit::Imm(periphFunc));
+		}
 		a.cmp(r64(temp), r64(scratch));
 		a.jnz(_notDue);
 

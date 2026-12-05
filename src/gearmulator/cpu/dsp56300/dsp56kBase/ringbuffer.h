@@ -113,8 +113,9 @@ namespace dsp56k
 
 			m_writeSem.wait(static_cast<uint32_t>(_count));
 
+			const auto write = loadWriteRlx();
 			for (size_t i=0; i<_count; ++i)
-				_fillEntry(i, m_data[wrapCounter(loadWriteRlx())]);
+				_fillEntry(i, m_data[wrapCounter(write + i)]);
 
 			// usage need to be incremented AFTER data has been written, otherwise, reader thread would read incomplete data
 			incWriteCount(_count);
