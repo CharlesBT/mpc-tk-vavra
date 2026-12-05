@@ -12,6 +12,7 @@ namespace wLib
 {
 	constexpr uint32_t g_syncEsaiFrameRate = 8;
 	constexpr uint32_t g_syncHaltDspEsaiThreshold = 16;
+	constexpr uint32_t g_offlineDspLead = 4;
 
 	static_assert((g_syncEsaiFrameRate & (g_syncEsaiFrameRate - 1)) == 0, "esai frame sync rate must be power of two");
 	static_assert(g_syncHaltDspEsaiThreshold >= g_syncEsaiFrameRate * 2, "esai DSP halt threshold must be greater than two times the sync rate");
@@ -47,16 +48,31 @@ namespace wLib
 
 		resumeDSP();
 
-		// The DSP waits for a UC that falls behind, see dspHeldByGrant, but not for one that waits for it. Set once the
-		// loop waits: its condition is mostly met at once, and then nothing is locked
+		// Let the DSP make progress when the UC waits on a peripheral. In offline
+		// mode it can only advance a short distance from the UC's last check.
 		bool waits = false;
+		uint32_t lastCheckedFrame = 0;
 
-		while(_continue() && !m_terminateUcThread)
+		while(!m_terminateUcThread)
 		{
+			// Use the frame from before the predicate. A descheduled UC must not grant
+			// audio that advanced while it was unable to check the peripheral.
+			const auto checkedFrame = getEsaiFrameIndex();
+			if(!_continue())
+				break;
+
 			if(!waits)
 			{
 				waits = true;
+				lastCheckedFrame = checkedFrame;
+				m_ucWaitFrame.store(checkedFrame);
 				setUcWaitsForDsp(true);
+			}
+			else if(m_offlineTiming.load() && checkedFrame != lastCheckedFrame)
+			{
+				lastCheckedFrame = checkedFrame;
+				m_ucWaitFrame.store(checkedFrame);
+				wakeDspIfWaiting();
 			}
 
 			// Spin while the audio thread is actively processing a buffer -
@@ -74,7 +90,8 @@ namespace wLib
 				// output ring being full, so the UC's wait condition can't
 				// resolve until audio processing resumes. Sleep until then.
 				std::unique_lock uLock(m_processAudioMutex);
-				m_processAudioCv.wait(uLock);
+				if(!m_processAudio.load(std::memory_order_acquire) && !m_terminateUcThread)
+					m_processAudioCv.wait(uLock);
 			}
 		}
 
@@ -87,7 +104,10 @@ namespace wLib
 
 	void Hardware::requestUcTermination()
 	{
-		m_terminateUcThread = true;
+		{
+			std::lock_guard lock(m_processAudioMutex);
+			m_terminateUcThread = true;
+		}
 		{
 			std::lock_guard lock(m_haltDSPmutex);
 			m_ucGranting = false;
@@ -142,7 +162,21 @@ namespace wLib
 
 	bool Hardware::dspHeldByGrant() const
 	{
-		return m_ucGranting && !m_ucWaitsForDsp && m_esaiFrameIndex - m_ucGrantedFrame > g_syncHaltDspEsaiThreshold;
+		if(!m_ucGranting)
+			return false;
+		if(m_ucWaitsForDsp)
+			return m_offlineTiming && getEsaiFrameIndex() - m_ucWaitFrame > g_offlineDspLead;
+		const auto lead = m_offlineTiming ? g_offlineDspLead : g_syncHaltDspEsaiThreshold;
+		return getEsaiFrameIndex() - m_ucGrantedFrame > lead;
+	}
+
+	void Hardware::setOfflineTiming(const bool _offline)
+	{
+		if(m_offlineTiming.load() == _offline)
+			return;
+		m_offlineTiming.store(_offline);
+		if(!_offline)
+			wakeDspIfWaiting();
 	}
 
 	bool Hardware::dspMayRun() const
@@ -154,7 +188,10 @@ namespace wLib
 	{
 		m_midiIn.refill();
 
-		m_processAudio.store(true, std::memory_order_release);
+		{
+			std::lock_guard lock(m_processAudioMutex);
+			m_processAudio.store(true, std::memory_order_release);
+		}
 		m_processAudioCv.notify_all();
 	}
 
@@ -237,7 +274,7 @@ namespace wLib
 			m_esaiFrameAddedCv.wait(uLock, [this]{return m_esaiFrameIndex > m_lastEsaiFrameIndex;});
 		}
 
-		const auto esaiFrameIndex = m_esaiFrameIndex;
+		const auto esaiFrameIndex = getEsaiFrameIndex();
 
 		const auto ucClock = getUc().getSim().getSystemClockHz();
 

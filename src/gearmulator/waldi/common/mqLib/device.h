@@ -22,6 +22,7 @@ namespace mqLib
 		float getSamplerate() const override;
 		bool isValid() const override;
 		bool hasPendingMidiInput();
+		void setOfflineTiming(bool _offline);
 		bool getState(std::vector<uint8_t>& _state, synthLib::StateType _type) override;
 		bool setState(const std::vector<uint8_t>& _state, synthLib::StateType _type) override;
 		bool getStateWithPendingMidi(std::vector<uint8_t>& _state, synthLib::StateType _type, const std::vector<synthLib::SMidiEvent>& _pendingMidi) override;

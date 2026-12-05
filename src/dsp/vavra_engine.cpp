@@ -651,6 +651,7 @@ void emu_main(Inst *in) {
     };
 
     auto produce = [&](bool to_ring, bool offline = false, std::vector<BounceEvent>* timed = nullptr) {
+        dev->setOfflineTiming(offline);
         std::vector<Cmd> cmds;
         { std::lock_guard<std::mutex> l(in->qm); cmds.swap(in->q); }
         const uint32_t start = in->wr.load(std::memory_order_relaxed);
@@ -852,8 +853,15 @@ void emu_main(Inst *in) {
                 int frames = kBlock;
                 for (; frames < kRate / 2 && !in->stop && bounce.active && dev->hasPendingMidiInput(); frames += kBlock)
                     produce(false, true);
+                // Empty serial queues only mean the firmware has received the
+                // data. Give its pending commands and DSP batches time to finish
+                // before starting the take's sample clock.
+                constexpr int firmwareSettleFrames = 16 * kBlock;
+                for (int wait = 0; wait < firmwareSettleFrames && !in->stop && bounce.active; wait += kBlock)
+                    produce(false, true);
                 if (std::getenv("VAVRA_BOUNCE_TRACE"))
-                    std::fprintf(stderr, "Vavra: bounce MIDI settled in %d frames\n", frames);
+                    std::fprintf(stderr, "Vavra: bounce MIDI drained in %d frames, firmware preroll %d frames\n",
+                        frames, firmwareSettleFrames);
                 lock.lock();
                 bounce.parked = true;
                 bounce.changed.notify_all();
