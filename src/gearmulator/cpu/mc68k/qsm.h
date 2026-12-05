@@ -73,6 +73,7 @@ namespace mc68k
 		void spsr(uint8_t _value)	{ PeripheralBase::write8(PeriphAddress::Spsr, _value); }
 
 		void writeSciRX(uint16_t _data);
+		bool hasPendingSciRX();
 		void readSciTX(std::deque<uint16_t>& _dst);
 
 		Port& getPortQS() { return m_portQS; }

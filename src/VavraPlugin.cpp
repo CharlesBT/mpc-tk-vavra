@@ -31,10 +31,24 @@
 // kept and returned from a save until the engine is ready.
 
 #include "mpc_plugin.h"
+#include "MpcBounce.h"
+#include "vavra_audio.h"
 
 extern "C" {
 #include "engine.h"
-extern "C" void vavra_render_float(void* inst, float* out, int frames);   // src/dsp/vavra_engine.cpp: the ring as float stereo
+
+#ifdef VAVRA_ZIG_DSO_FINALIZE
+extern "C" {
+extern void* __dso_handle;
+void __cxa_finalize(void*) noexcept;
+}
+
+// Zig's Linux shared-library link can omit the CRT finalizer. Run the callbacks
+// for this library during dlclose, while their code is still mapped.
+__attribute__((destructor)) static void finalizeDso() {
+    __cxa_finalize(&__dso_handle);
+}
+#endif
 }
 #include "params_gen.h"
 
@@ -161,8 +175,7 @@ public:
     void prepare(double sampleRate, int) override
     {
         step_ = sampleRate > 1000 ? (double)kEngineRate / sampleRate : 1.0;
-        frac_ = 0;
-        have_ = 0;
+        resetResampler();
     }
 
     void reset() override
@@ -174,7 +187,31 @@ public:
     // ---- audio ----------------------------------------------------------------------------------------------------------------
     void process(mpc::ProcessContext& ctx) override
     {
-        if (!inst_) return;
+        if (!inst_ || ctx.numFrames <= 0) return;
+        constexpr VstIntPtr offlineProcessLevel = 4;
+        const auto level = host_ ? host_(effect_, audioMasterGetCurrentProcessLevel, 0, 0, nullptr, 0.f) : 0;
+        const bool observing = level == 0 && bounce_.observing();
+        const auto ns = observing ? std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count() : 0;
+        const bool offline = level == offlineProcessLevel || (observing &&
+            bounce_.accelerated(ns, static_cast<int64_t>(1.e9 * ctx.numFrames * step_ / kEngineRate)));
+        if (traceBounce_ && (traceBlocks_ < 12 || offline != offline_)) {
+            std::fprintf(stderr, "Vavra: bounce block %u level %lld frames %d playing %d PPQ %.6f time %lld offline %d\n",
+                traceBlocks_, static_cast<long long>(level), ctx.numFrames, ctx.transport.playing,
+                ctx.transport.ppqPos, static_cast<long long>(ns), offline);
+            ++traceBlocks_;
+        }
+        if (offline) {
+            if (!offline_) {
+                offline_ = true;
+                resetResampler();
+                bounceReady_ = vavra_begin_bounce(inst_);
+            }
+            processBounce(ctx);
+            if (traceBounce_) traceSignal(ctx);
+            return;
+        }
+        endBounce();
         {   // ppq < 0 tells the engine the host gave no position (the 1.x wrapper's HAS_SONG_POS call)
             const mpc::Transport& t = ctx.transport;
             const bool ok = t.ppqValid && t.tempoValid && t.bpm > 0;
@@ -199,6 +236,7 @@ public:
                 frame += n;
             }
         }
+        if (traceBounce_) traceSignal(ctx);
     }
 
     // ---- parameters -----------------------------------------------------------------------------------------------------------
@@ -324,14 +362,90 @@ public:
 
     std::atomic<bool> loading_{false};   // set around an MPC chunk load (wrapped effSetChunk)
     void requestResync() { resync_.store(true); }
+    void startProcessing() { bounce_.start(); traceBlocks_ = traceNotes_ = traceOnsets_ = 0; traceLifecycle("start", 0); }
+    void stopProcessing() { traceLifecycle("stop", 0); bounce_.stop(); endBounce(true); }
+    void hostBlockSize(VstIntPtr size) { bounce_.resize(); traceLifecycle("block size", size); }
 
 private:
+    void traceLifecycle(const char* event, VstIntPtr value) const
+    {
+        if (traceBounce_) std::fprintf(stderr, "Vavra: bounce lifecycle %s %lld\n", event, static_cast<long long>(value));
+    }
+
+    void traceSignal(const mpc::ProcessContext& ctx)
+    {
+        constexpr int quietPeriod = 512;
+        const auto& t = ctx.transport;
+        if (!t.playing || !t.ppqValid) { traceQuiet_ = quietPeriod; return; }
+        const auto log = [&](const char* what, int offset) {
+            std::fprintf(stderr, "Vavra: %s %p %s PPQ %.9f offset %d sample %.0f rate %.0f\n",
+                what, static_cast<void*>(this), offline_ ? "bounce" : "live",
+                t.ppqPos, offset, t.samplePos, ctx.sampleRate);
+        };
+        for (int i = 0; i < ctx.numMidiEvents && traceNotes_ < 32; ++i) {
+            const auto& event = ctx.midi[i];
+            if (event.size == 3 && (event.data[0] & 0xf0) == 0x90 && event.data[2]) {
+                log("note", event.sampleOffset);
+                ++traceNotes_;
+            }
+        }
+        for (int i = 0; i < ctx.numFrames && traceOnsets_ < 32; ++i) {
+            const float l = ctx.outputs[0][i], r = ctx.outputs[1] ? ctx.outputs[1][i] : 0.0f;
+            if (std::max(std::abs(l), std::abs(r)) < 0.001f) {
+                if (traceQuiet_ < quietPeriod) ++traceQuiet_;
+            } else {
+                if (traceQuiet_ == quietPeriod) { log("onset", i); ++traceOnsets_; }
+                traceQuiet_ = 0;
+            }
+        }
+    }
+
+    void resetResampler() { frac_ = 0; have_ = srcPos_ = srcLen_ = 0; }
+
+    void endBounce(bool prepareLive = false)
+    {
+        if (!offline_) return;
+        vavra_end_bounce(inst_, prepareLive);
+        offline_ = bounceReady_ = false;
+        resetResampler();
+    }
+
+    void processBounce(mpc::ProcessContext& ctx)
+    {
+        if (bounceReady_) {
+            const auto& t = ctx.transport;
+            const bool valid = t.ppqValid && t.tempoValid;
+            const double offset = frac_ - (srcLen_ - srcPos_) - have_;
+            vavra_bounce_block(inst_, offset, ctx.numFrames * step_,
+                valid ? t.ppqPos : -1.0, valid ? t.bpm : 0.0, t.playing);
+            for (int i = 0; i < ctx.numMidiEvents; ++i) {
+                const auto& e = ctx.midi[i];
+                vavra_bounce_midi(inst_, e.data, e.size,
+                    std::clamp(e.sampleOffset, 0, ctx.numFrames - 1) * step_);
+            }
+        }
+        float* L = ctx.outputs[0];
+        float* R = ctx.numOutputs > 1 ? ctx.outputs[1] : nullptr;
+        for (int frame = 0; frame < ctx.numFrames;) {
+            const int n = std::min(ctx.numFrames - frame, kChunk);
+            renderOut(L + frame, R ? R + frame : nullptr, n);
+            frame += n;
+        }
+    }
+
+    void readAudio(int frames)
+    {
+        if (!offline_) vavra_render_float(inst_, pcm_, frames);
+        else if (!bounceReady_) std::fill_n(pcm_, frames * 2, 0.0f);
+        else bounceReady_ = vavra_render_bounce(inst_, pcm_, frames);
+    }
+
     // 44.1 kHz engine -> host rate. At 44.1 kHz the engine renders straight into the output.
     void renderOut(float* L, float* R, int n)
     {
         if (std::fabs(step_ - 1.0) < 1e-9)
         {
-            vavra_render_float(inst_, pcm_, n);
+            readAudio(n);
             for (int i = 0; i < n; ++i)
             {
                 L[i] = pcm_[2 * i];
@@ -344,7 +458,7 @@ private:
             while (have_ < 2 || frac_ >= 1.0)   // keep two source frames: [0] at frac_ = 0, [1] at 1
             {
                 if (have_ >= 2) { src_[0] = src_[2]; src_[1] = src_[3]; --have_; frac_ -= 1.0; }
-                if (srcPos_ >= srcLen_) { vavra_render_float(inst_, pcm_, kChunk); srcPos_ = 0; srcLen_ = kChunk; }
+                if (srcPos_ >= srcLen_) { readAudio(kChunk); srcPos_ = 0; srcLen_ = kChunk; }
                 src_[have_ * 2] = pcm_[srcPos_ * 2];
                 src_[have_ * 2 + 1] = pcm_[srcPos_ * 2 + 1];
                 ++srcPos_;
@@ -725,6 +839,12 @@ private:
     std::atomic<int> skin_{0};
     std::atomic<bool> skinDirty_{false};
     std::mutex skinMu_;
+    MpcBounce bounce_;
+    bool offline_ = false, bounceReady_ = false;
+    const bool traceBounce_ = std::getenv("VAVRA_BOUNCE_TRACE") != nullptr;
+    unsigned traceBlocks_ = 0;
+    unsigned traceNotes_ = 0, traceOnsets_ = 0;
+    int traceQuiet_ = 512;
     // audio thread: resampler
     double step_ = 1.0, frac_ = 0;
     int have_ = 0, srcPos_ = 0, srcLen_ = 0;
@@ -742,9 +862,14 @@ private:
 namespace {
 VstIntPtr vavraDispatcher(AEffect* e, VstInt32 opcode, VstInt32 index, VstIntPtr value, void* ptr, float opt)
 {
+    auto* p = static_cast<VavraPlugin*>(e->object);
+    if (p) {
+        if (opcode == effStopProcess || (opcode == effMainsChanged && !value)) p->stopProcessing();
+        if (opcode == effStartProcess) p->startProcessing();
+        if (opcode == effSetBlockSize && value > 0) p->hostBlockSize(value);
+    }
     if (opcode == effSetChunk && e->object && ptr && value > 0)
     {
-        VavraPlugin* p = static_cast<VavraPlugin*>(e->object);
         if (value >= 4 && std::memcmp(ptr, "MPCP", 4) == 0)
         {
             p->loading_.store(true);

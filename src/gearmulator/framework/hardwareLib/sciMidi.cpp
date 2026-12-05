@@ -73,6 +73,12 @@ namespace hwLib
 		}
 	}
 
+	bool SciMidi::hasPendingInput()
+	{
+		std::lock_guard lock(m_mutex);
+		return !m_pendingBytes.empty() || !m_pendingSysexBuffers.empty() || m_qsm.hasPendingSciRX();
+	}
+
 	void SciMidi::write(const uint8_t _byte)
 	{
 		std::unique_lock lock(m_mutex);

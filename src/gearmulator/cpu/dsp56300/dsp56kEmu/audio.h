@@ -263,7 +263,11 @@ namespace dsp56k
 		auto& getAudioOutputs() { return m_audioOutputs; }
 
 	public:
+#ifdef VAVRA_SMALL_DSP_RINGS
+		static constexpr uint32_t RingBufferSize = 4096;
+#else
 		static constexpr uint32_t RingBufferSize = 8192 * 4;
+#endif
 
 	protected:
 		void readRXimpl(RxFrame& _values);
