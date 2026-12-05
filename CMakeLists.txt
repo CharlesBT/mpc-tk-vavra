@@ -58,7 +58,7 @@ target_link_libraries(vavra_dsp PUBLIC mqLib wLib hardwareLib 68kEmu synthLib ba
 
 set(MPC_SDK "${CMAKE_CURRENT_SOURCE_DIR}/vendor/mpc-plugin-builder-sdk" CACHE PATH "MPC Plugin SDK checkout")
 option(VAVRA_BETA "Build the side-by-side beta identity" OFF)
-set(VAVRA_VERSION 10100 CACHE STRING "Numeric VST plugin version")
+set(VAVRA_VERSION 10200 CACHE STRING "Numeric VST plugin version")
 add_library(vavra_plugin MODULE EXCLUDE_FROM_ALL src/VavraPlugin.cpp)
 set_target_properties(vavra_plugin PROPERTIES PREFIX "" OUTPUT_NAME "vavra")
 target_include_directories(vavra_plugin PRIVATE "${MPC_SDK}/framework")
