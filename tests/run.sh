@@ -4,9 +4,11 @@
 # ./data/banks). VAVRA_NAME: the build's name (beta tests).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-SDK="${MPC_SDK:-$HOME/mpc-plugin-builder-sdk}"
+SDK="${MPC_SDK:-$PWD/vendor/mpc-plugin-builder-sdk}"
 MV="${MPC_VST:-$HOME/mpc-vst-plugins}"
-ROMS="$(cd "${VAVRA_ROMS:-data/roms}" && pwd)"
+ROMS="${VAVRA_ROMS:-data/roms}"
+[ -d "$ROMS" ] || { echo "microQ ROM directory missing: $ROMS (set VAVRA_ROMS)" >&2; exit 1; }
+ROMS="$(cd -- "$ROMS" && pwd)"
 python3 tools/gen_sdk_params.py >/dev/null
 # A project chunk saved by the released 0.1.0 build, made from that build's own code and your ROM (not committed: it holds a ROM sound).
 [ -f tests/data/legacy-0.1.0.chunk ] || VAVRA_ROMS="$ROMS" tests/make_legacy_chunk.sh >/dev/null 2>&1

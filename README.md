@@ -127,15 +127,22 @@ Then remove Vavra from its tracks and add it again (or reopen the project), so i
 ![FX page](docs/screenshots/fx.png)
 
 ## Building from source
-Needs Docker (the aarch64 cross compiler image is built on first use), Python 3 with Pillow, a checkout of Akai's MPC Plugin SDK (`MPC_SDK`, default
-`~/mpc-plugin-builder-sdk`) and of [mpc-vst-plugins](https://github.com/sd88me/mpc-vst-plugins) (`MPC_VST`, for `wrapper/engine.h` and the release tools):
+The ARM64 build uses the bundled [MPC Plugin SDK 1.1](vendor/mpc-plugin-builder-sdk/VERSION). It needs Docker, Python 3 with Pillow and a checkout
+of [mpc-vst-plugins](https://github.com/sd88me/mpc-vst-plugins) for `wrapper/engine.h` and the OpenMPC release tools. Set `MPC_VST` to that checkout
+(default `~/mpc-vst-plugins`). Set `MPC_SDK` to try another SDK checkout or `MPC_TOOLCHAIN` to an absolute path to a local AArch64 Linux CMake
+toolchain to build with CMake and Ninja directly.
 ```
-./build-sdk.sh                  # the plugin folder build/sdk/"sd88me - VST - Vavra" (no ROM)
-./build-sdk.sh test             # the offline host test (ASan/UBSan, needs your ROM in ./data/roms) and host_sim
-./build-sdk.sh beta             # "Vavra 2 Beta" (its own uid), to install next to the release while testing
-tools/package_catalog.sh        # dist/Vavra-<ver>-mpc-aarch64.zip and -mpc-sdk.zip, SHA256SUMS
+./build.sh                     # build/sdk/"sd88me - VST - Vavra"
+./build.sh test                # Linux host tests (ASan/UBSan and host_sim); set VAVRA_ROMS or use ./data/roms
+./build.sh beta                # "Vavra 2 Beta" (VavB), for side-by-side testing
+./release.sh                   # both installation formats in dist/ and their SHA256SUMS
+SKIP_BUILD=1 ./release.sh      # package an existing validated SDK build
 python3 tools/make_tui.py --preview   # the skins, and drawings of every page in docs/skin-preview/
 ```
+Both installation formats package the same SDK binary with release UID `VavQ`. The project chunk loader still accepts chunks
+from version 0.1.0, and the original parameter indices are defined in `params.lock`. The old wrapper can be built with
+`./build.sh legacy` and tested with `./build.sh legacy-test`.
+
 `src/dsp/vavra_engine.cpp` drives gearmulator's microQ on a thread of MPC's own process. `src/VavraPlugin.cpp` is the plugin: the parameter table
 (`tools/gen_sdk_params.py` from `params.lock`, whose order is frozen and only ever appended to), the saved state, favourites, the naming keyboard
 and the skin switch. `tools/make_tui.py` and `tools/vavra_art.py` draw every page in all three skins into one `TUI.json`.
