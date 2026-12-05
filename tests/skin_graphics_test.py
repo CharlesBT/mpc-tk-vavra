@@ -106,13 +106,15 @@ def verify_menu_buttons(reference, optimized, definitions, reference_folder, fol
     assert not remaining, "Unmatched menu captions"
 
 
-def verify_dial(reference, optimized, reference_folder, folder):
+def verify_layered_animation(reference, optimized, reference_folder, folder):
     old_knob, = widget_data(reference, "Knob")
     new_knob, = widget_data(optimized, "Knob")
-    body, motion = widget_data(optimized, "Image")
+    layers = widget_data(optimized, "Image")
+    assert 1 <= len(layers) <= 2
+    motion = layers[-1]
     assert reference["actions"] == optimized["actions"]
     assert widget_data(reference, "Focus") == widget_data(optimized, "Focus")
-    assert bounds(old_knob) == bounds(new_knob) == bounds(body)
+    assert bounds(old_knob) == bounds(new_knob)
     old = old_knob["componentData"]["data"]
     new = new_knob["componentData"]["data"]
     assert new["knobType"] == "ValueSlider" and new["textStyle"]["colour"] == "00000000"
@@ -121,18 +123,27 @@ def verify_dial(reference, optimized, reference_folder, folder):
     data = motion["componentData"]["data"]
     assert data["imageType"] == "FilmStrip" and data["handleName"] == old["handleName"]
     count = data["numFrames"]
-    if count != old["numFrames"]:
-        return False
     x, y, w, h = bounds(motion)
     _, _, full_w, full_h = bounds(old_knob)
-    with Image.open(folder / body["componentData"]["data"]["image"]) as static, \
-            Image.open(folder / data["image"]) as animated, Image.open(reference_folder / old["filmStrip"]) as original:
-        blank = Image.new("RGBA", (full_w, full_h))
+    blank = Image.new("RGBA", (full_w, full_h))
+    static = blank
+    if len(layers) == 2:
+        body = layers[0]
+        assert bounds(body) == bounds(old_knob)
+        with Image.open(folder / body["componentData"]["data"]["image"]) as art:
+            assert art.size == blank.size
+            static = Image.alpha_composite(blank, art.convert("RGBA"))
+        assert 0 <= x and 0 <= y and x + w <= full_w and y + h <= full_h
+    else:
+        assert bounds(motion) == bounds(old_knob)
+    if count != old["numFrames"]:
+        return False
+    with Image.open(folder / data["image"]) as animated, Image.open(reference_folder / old["filmStrip"]) as original:
         for i in range(count):
             rendered = static.copy()
             rendered.alpha_composite(animated.crop((0, i * h, w, (i + 1) * h)), (x, y))
             expected = original.crop((0, i * full_h, full_w, (i + 1) * full_h))
-            assert rendered.tobytes() == Image.alpha_composite(blank, expected).tobytes(), f"Dial frame {i} differs: {old['filmStrip']}"
+            assert rendered.tobytes() == Image.alpha_composite(blank, expected).tobytes(), f"Frame {i} differs: {old['filmStrip']}"
     return True
 
 
@@ -159,13 +170,84 @@ def verify_assets(folder, files, definitions, tabs, knob_frames, dial_frames):
                 assert files[data["filmStrip"]][0] == (w, h * knob_frames)
             if data.get("imageType") == "FilmStrip":
                 _, _, w, h = bounds(entry)
-                assert data["numFrames"] == dial_frames
-                assert files[data["image"]][0] == (w, h * dial_frames)
+                frames = knob_frames if entry["componentData"]["name"] == "knob motion" else dial_frames
+                assert data["numFrames"] == frames
+                assert files[data["image"]][0] == (w, h * frames)
     assert refs == files.keys(), f"Missing or unused assets in {folder}: {refs ^ files.keys()}"
 
 
 def mib(files):
     return sum(w * h * 4 for (w, h), _, _ in files.values()) / 1024**2
+
+
+def animation(component):
+    knob, = widget_data(component, "Knob")
+    layers = widget_data(component, "Image")
+    if not layers:
+        return knob, knob, None
+    motion = layers[-1]
+    assert motion["componentData"]["data"]["imageType"] == "FilmStrip"
+    return knob, motion, layers[0] if len(layers) == 2 else None
+
+
+def animation_assets(motion, body):
+    data = motion["componentData"]["data"]
+    name = data.get("filmStrip") or data["image"]
+    return name, body["componentData"]["data"]["image"] if body else None, data["numFrames"]
+
+
+def rendered_animation(component, folder, stride=1):
+    knob, motion, body = animation(component)
+    name, body_name, count = animation_assets(motion, body)
+    _, _, full_w, full_h = bounds(knob)
+    x, y, w, h = bounds(motion) if motion is not knob else (0, 0, full_w, full_h)
+    static = Image.new("RGBA", (full_w, full_h))
+    if body_name:
+        with Image.open(folder / body_name) as image:
+            static.alpha_composite(image.convert("RGBA"))
+    with Image.open(folder / name) as strip:
+        for i in range(0, count, stride):
+            frame = static.copy()
+            frame.alpha_composite(strip.crop((0, i * h, w, (i + 1) * h)).convert("RGBA"), (x, y))
+            yield frame.tobytes()
+
+
+def verify_animation_variant(args, before, after):
+    old_defs, new_defs = definitions(before), definitions(after)
+    assert before["tabs"] == after["tabs"]
+    assert before["replacementStrings"] == after["replacementStrings"]
+    assert old_defs.keys() == new_defs.keys()
+    old_files, new_files = assets(args.reference), assets(args.optimized)
+    old_animation_files, new_animation_files = set(), set()
+    compared = 0
+    for key, definition in new_defs.items():
+        old = old_defs[key]
+        if not key.removeprefix("alt_").removeprefix("phoenix_").startswith(("vknob", "vdial")):
+            assert old == definition, key
+            continue
+        old_knob, old_motion, old_body = animation(old)
+        new_knob, new_motion, new_body = animation(definition)
+        assert old["actions"] == definition["actions"] and bounds(old_knob) == bounds(new_knob), key
+        assert widget_data(old, "Focus") == widget_data(definition, "Focus"), key
+        assert old_knob["handle remapping"] == new_knob["handle remapping"], key
+        for field in ("dragOrientation", "handleName", "invert"):
+            assert old_knob["componentData"]["data"].get(field) == new_knob["componentData"]["data"].get(field), key
+        old_strip, old_body_name, old_count = animation_assets(old_motion, old_body)
+        new_strip, new_body_name, new_count = animation_assets(new_motion, new_body)
+        old_animation_files.update(filter(None, (old_strip, old_body_name)))
+        new_animation_files.update(filter(None, (new_strip, new_body_name)))
+        assert 2 <= new_count <= old_count and (old_count - 1) % (new_count - 1) == 0, key
+        stride = (old_count - 1) // (new_count - 1)
+        for i, (expected, actual) in enumerate(zip(rendered_animation(old, args.reference, stride),
+                                                   rendered_animation(definition, args.optimized))):
+            assert expected == actual, f"Frame {i} differs: {key}"
+        compared += 1
+    assert {k: v for k, v in old_files.items() if k not in old_animation_files} == {
+        k: v for k, v in new_files.items() if k not in new_animation_files
+    }
+    verify_assets(args.optimized, new_files, new_defs, after["tabs"], args.knob_frames, args.dial_frames)
+    print(f"Pixel-identical artwork and {compared} filmstrips at retained frames. Tabs and Q-Links match.")
+    print(f"PNG: {len(old_files)} -> {len(new_files)}. Decoded at 4 bytes/pixel: {mib(old_files):.2f} -> {mib(new_files):.2f} MiB.")
 
 
 def main():
@@ -175,10 +257,14 @@ def main():
     parser.add_argument("--theme", choices=THEMES)
     parser.add_argument("--knob-frames", type=int, default=101)
     parser.add_argument("--dial-frames", type=int, default=64)
+    parser.add_argument("--animation-only", action="store_true", help="Compare skins generated from the same source with different frame counts")
     args = parser.parse_args()
     before, after = [read_json(p / "TUI.json")["pageData"] for p in (args.reference, args.optimized)]
     old_defs, new_defs = definitions(before), definitions(after)
     assert read_json(args.reference / "Q-Links.json") == read_json(args.optimized / "Q-Links.json")
+    if args.animation_only:
+        verify_animation_variant(args, before, after)
+        return
     assert before["replacementStrings"] == after["replacementStrings"]
     assert len(before["tabs"]) == len(after["tabs"])
     themes = (args.theme,) if args.theme else THEMES
@@ -202,15 +288,20 @@ def main():
                     assert ImageChops.difference(original.convert("RGB"), rendered).getbbox() is None, art_name
                 checked_art.add(art_name)
     old_files, new_files = assets(args.reference), assets(args.optimized)
-    checked_menus = checked_strips = 0
+    checked_menus = checked_strips = skipped_strips = 0
     for key, definition in new_defs.items():
         reference_key = f"{args.theme}_{key}" if args.theme in ("alt", "phoenix") else key
         if key.startswith(("list_", "alt_list_", "phoenix_list_")):
             verify_menu_frame(old_defs[reference_key], definition, args.reference, args.optimized)
             verify_menu_buttons(old_defs[reference_key], definition, new_defs, args.reference, args.optimized)
             checked_menus += 1
-        if key in ("vdial", "alt_vdial", "phoenix_vdial"):
-            checked_strips += verify_dial(old_defs[reference_key], definition, args.reference, args.optimized)
+        if key in ("vdial", "alt_vdial", "phoenix_vdial") or any(
+            image["componentData"]["name"] == "knob motion" for image in widget_data(definition, "Image")
+        ):
+            if verify_layered_animation(old_defs[reference_key], definition, args.reference, args.optimized):
+                checked_strips += 1
+            else:
+                skipped_strips += 1
         for knob in widget_data(definition, "Knob"):
             data = knob["componentData"]["data"]
             if data.get("knobType") != "FilmStrip":
@@ -219,6 +310,8 @@ def main():
             if data["numFrames"] == original["numFrames"]:
                 assert old_files[original["filmStrip"]] == new_files[data["filmStrip"]], f"Filmstrip differs from reference: {key}"
                 checked_strips += 1
+            else:
+                skipped_strips += 1
     skin_button_count = sum(
         entry["componentData"]["name"] == "skin_next"
         for tab in after["tabs"]
@@ -227,6 +320,8 @@ def main():
     assert bool(skin_button_count) == (len(themes) > 1)
     verify_assets(args.optimized, new_files, new_defs, after["tabs"], args.knob_frames, args.dial_frames)
     print(f"Pixel-identical to reference: {len(checked_art)} backgrounds, {checked_menus} menus, {checked_strips} filmstrips.")
+    if skipped_strips:
+        print(f"Pixel comparison skipped for {skipped_strips} filmstrips with different frame counts.")
     print("Tabs and Q-Links match the reference.")
     print(f"PNG: {len(old_files)} -> {len(new_files)}. Decoded at 4 bytes/pixel: {mib(old_files):.2f} -> {mib(new_files):.2f} MiB.")
 
