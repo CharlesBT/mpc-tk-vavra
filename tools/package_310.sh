@@ -5,8 +5,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 VER="${1:?usage: tools/package_310.sh <version>}"
 NAME="sd88me - VST - Vavra"
-SRC="build/sdk/$NAME"
-OUT="dist/VST2 Plugins/$NAME"
+case "${VAVRA_THEMES:-microq,alt,phoenix}" in
+  microq,alt,phoenix) SRC="build/sdk/$NAME"; STAGE="dist"; SUFFIX="" ;;
+  microq|alt|phoenix) SRC="build/sdk-$VAVRA_THEMES/$NAME"; STAGE="build/package-$VAVRA_THEMES"; SUFFIX="-$VAVRA_THEMES" ;;
+  *) echo "VAVRA_THEMES must name one of microq, alt, phoenix, or all three in that order" >&2; exit 1 ;;
+esac
+OUT="$STAGE/VST2 Plugins/$NAME"
+ZIP="$PWD/dist/Vavra-$VER-VST2-Plugins$SUFFIX.zip"
 python3 tools/validate_sdk.py --public "$SRC"
 python3 - "$SRC/plugin.json" "$VER" <<'PY'
 import json, sys
@@ -16,7 +21,7 @@ if manifest['version'] != sys.argv[2] or manifest['uid'] != 'VavQ':
     sys.exit('Build the requested release version before packaging')
 PY
 rm -rf "$OUT"
-mkdir -p "$(dirname "$OUT")"
+mkdir -p "$(dirname "$OUT")" dist
 cp -r "$SRC" "$OUT"
-(cd dist && python3 -m zipfile -c "Vavra-$VER-VST2-Plugins.zip" "VST2 Plugins/$NAME")
-echo "built: dist/Vavra-$VER-VST2-Plugins.zip"
+(cd "$STAGE" && python3 -m zipfile -c "$ZIP" "VST2 Plugins/$NAME")
+echo "built: $ZIP"

@@ -50,7 +50,12 @@ json.dump(obj, sys.stdout, indent=2)' > "$NATIVE/params.json"
   exit
 fi
 
-FOLDER="build/sdk/sd88me - VST - $NAME"
+case "${VAVRA_THEMES:-microq,alt,phoenix}" in
+  microq,alt,phoenix) SDK_OUT=build/sdk ;;
+  microq|alt|phoenix) SDK_OUT="build/sdk-$VAVRA_THEMES" ;;
+  *) echo "VAVRA_THEMES must name one of microq, alt, phoenix, or all three in that order" >&2; exit 1 ;;
+esac
+FOLDER="$SDK_OUT/sd88me - VST - $NAME"
 if [ -n "${MPC_TOOLCHAIN:-}" ]; then
   BUILD="build/local-$(basename "$BUILD")"
   cmake -S . -B "$BUILD" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$MPC_TOOLCHAIN" \

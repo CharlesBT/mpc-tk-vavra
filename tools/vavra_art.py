@@ -395,16 +395,24 @@ def pick_field(im, cx, cy, w, h=34):
     d.polygon([(ax - 7, ay - 4), (ax + 7, ay - 4), (ax, ay + 5)], fill=ON_BLUE + (255,))
 
 
+LIST_KEY_INSET = 6
+
+
 def list_key(w, h, text, lit, size=16):
-    """a row of a drawn pick-list: cream, lit = the current choice (blue, white text)"""
+    """Draw a menu button, with a window for a native label when text is None."""
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     if lit:
         d.rounded_rectangle((0, 0, w - 1, h - 1), 4, fill=SEL + (255,), outline=WHITE + (255,), width=2)
     else:
         d.rounded_rectangle((0, 0, w - 1, h - 1), 4, fill=CREAM + (255,), outline=BLUE + (255,), width=1)
-    f = fit(text, size, w - 12)
-    d.text((w // 2, h // 2), text, font=f, fill=(WHITE if lit else INK) + (255,), anchor="mm")
+    if text is None:
+        inset = LIST_KEY_INSET
+        # A nonzero alpha keeps the entire interior part of the button image.
+        d.rectangle((inset, inset, w - inset - 1, h - inset - 1), fill=CREAM + (1,))
+    else:
+        f = fit(text, size, w - 12)
+        d.text((w // 2, h // 2), text, font=f, fill=(WHITE if lit else INK) + (255,), anchor="mm")
     return im
 
 
@@ -422,13 +430,11 @@ def key_cap(w, h, text, lit, size=26):
     return im
 
 
-def list_panel(w, h, title="SELECT"):
+def list_panel_frame(w, h):
     im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     d.rounded_rectangle((0, 0, w - 1, h - 1), 10, fill=SEL + (255,))
     d.rounded_rectangle((3, 3, w - 4, h - 4), 8, fill=BLUE + (255,))
-    t = text_img(title, 20, ON_BLUE, slant=0.2)
-    im.alpha_composite(t, (16, 23 - t.height // 2))
     return im
 
 
