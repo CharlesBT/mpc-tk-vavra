@@ -44,6 +44,7 @@ extern "C" {
 }
 
 #include "synthLib/deviceTypes.h"
+#include "synthLib/frontPanelSysex.h"
 #include "synthLib/midiTypes.h"
 #include "synthLib/midiToSysex.h"
 #include "synthLib/plugin.h"
@@ -627,6 +628,7 @@ void emu_main(Inst *in) {
     outputs[0] = outl;
     outputs[1] = outr;
     std::vector<synthLib::SMidiEvent> midiOut;
+    std::vector<uint8_t> lcdCells;
 
     /* a sound is picked the way the microQ's own editor does it (bank select LSB $40+bank, program change); the firmware's edit
      * buffer is then read back (name, parameter bytes). Names of all 300 come from bank dumps (the firmware streams a bank at ~4
@@ -753,20 +755,27 @@ void emu_main(Inst *in) {
             const auto &sx = e.sysex;
             static int dbg = getenv("VAVRA_SXLOG") ? 400 : 0;
             if (dbg > 0 && !sx.empty()) { dbg--; xlog("[sx] %zu bytes cmd %02x %02x %02x", sx.size(), sx.size() > 4 ? sx[4] : 0, sx.size() > 5 ? sx[5] : 0, sx.size() > 6 ? sx[6] : 0); }
-            if (sx.size() < 6 || sx[0] != 0xf0 || sx[1] != 0x3e || sx[2] != 0x10) continue;
-            if (sx[4] == (uint8_t)mqLib::SysexCommand::EmuLCD && sx.size() >= 46) {
+            if (synthLib::fp::isFrontPanel(sx)) {
+                constexpr size_t dimensions = synthLib::fp::g_typeIndex + 1;
+                constexpr size_t payload = dimensions + 2;
+                constexpr int columns = 20, rows = 2;
+                if (sx[synthLib::fp::g_typeIndex] != static_cast<uint8_t>(synthLib::fp::Type::LcdText) ||
+                    sx.size() != payload + synthLib::fp::packedSize(columns * rows) + 1 ||
+                    sx[dimensions] != columns || sx[dimensions + 1] != rows) continue;
+                synthLib::fp::unpack7(lcdCells, sx.data() + payload, columns * rows);
                 std::lock_guard<std::mutex> l(in->sm);
                 bool changed = false;
-                for (int ln = 0; ln < 2; ln++)
-                    for (int i = 0; i < 20; i++) {
-                        const uint8_t ch = sx[5 + ln * 20 + i];
+                for (int ln = 0; ln < rows; ln++)
+                    for (int i = 0; i < columns; i++) {
+                        const uint8_t ch = lcdCells[ln * columns + i];
                         const char c = (char)(ch >= 32 && ch < 127 ? ch : ' ');
                         if (in->lcd[ln][i] != c) { in->lcd[ln][i] = c; changed = true; }
                     }
-                in->lcd[0][20] = in->lcd[1][20] = 0;
+                in->lcd[0][columns] = in->lcd[1][columns] = 0;
                 if (changed) in->bump();
                 continue;
             }
+            if (sx.size() < 6 || sx[0] != 0xf0 || sx[1] != 0x3e || sx[2] != 0x10) continue;
             if (sx.size() != (size_t)kDumpLen || sx[4] != (uint8_t)mqLib::SysexCommand::SingleDump) continue;
             Dump d(sx.begin(), sx.end());
             if (sx[5] == kEditBuf) {

@@ -233,9 +233,8 @@ namespace dsp56k
 	{
 		if (m_basePtr == nullptr)
 			return;
-		// One unmap releases both the views and any gaps left by partial setup.
-		if (munmap(m_basePtr, m_basePtrSize))
-			LOG("MmuHelper: Failed to unmap DSP address range, err " << errno);
+		// unmapRegion never leaves a hole, the whole range is still ours
+		munmap(m_basePtr, m_basePtrSize);
 		m_basePtr = nullptr;
 		m_basePtrSize = 0;
 	}
@@ -244,8 +243,11 @@ namespace dsp56k
 	{
 		static std::atomic<uint32_t> g_uid{0};
 
+		// The name is system-wide: 'this' separates instances within a process, the pid separates processes
+		// that have an instance at the same address (always the case without ASLR, i.e. under a debugger).
+		// Hex and a short prefix: macOS limits the name to 31 characters (PSHMNAMLEN), longer ones fail with ENAMETOOLONG
 		std::stringstream name;
-		name << "/dsp56300_" << getpid() << '_' << this << '_' << g_uid.fetch_add(1, std::memory_order_relaxed);
+		name << "dsp_" << std::hex << getpid() << '_' << reinterpret_cast<uint64_t>(this) << '_' << g_uid++;
 		const std::string na(name.str());
 
 		int fd = shm_open(na.c_str(), O_RDWR | O_CREAT | O_EXCL, 0600);
@@ -316,10 +318,14 @@ namespace dsp56k
 			LOG("MmuHelper: Failed to unmap memory, pointer not found");
 			return false;
 		}
-		// Keep the address reserved until releaseAll(), even when removing one view.
-		if (mmap(_addr, it->second, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, InvalidHandle, 0) == MAP_FAILED)
+		munlock(_addr, it->second);
+		// Replace the mapping with a reservation instead of munmapping it. A munmap leaves a hole until the
+		// next MAP_FIXED mapRegion, and an mmap on another thread (another DSP's JIT) can be placed into it.
+		// The MAP_FIXED then silently overwrites that allocation. Same race as the Windows placeholder fix.
+		const auto res = mmap(_addr, it->second, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED | MAP_NORESERVE, InvalidHandle, 0) == _addr;
+		if (!res)
 		{
-			LOG("MmuHelper: Failed to replace memory mapping, err " << errno);
+			LOG("MmuHelper: Failed to unmap memory, err " << errno);
 			return false;
 		}
 		m_mappedRegions.erase(it);
