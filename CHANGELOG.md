@@ -13,9 +13,13 @@
 - Add three-theme packages with 51 knob frames and 22 preset dial frames through `VAVRA_SKIN_ANIMATION=reduced`. The single-theme packages keep their full animations by default. [Resource optimization tests](docs/tests/2026-12-04-resource-optimization.md)
 - Use one paired load for the ARM64 JIT peripheral interrupt check and inline the microcontroller's empty HDI receive path. [Resource optimization tests](docs/tests/2026-12-04-resource-optimization.md)
 
-[Release candidate validation](docs/tests/2026-12-05-release-1.2.0.md)
+[Release candidate validation](docs/tests/2026-12-05-release-1.2.0.md) · [Test index](docs/tests/README.md)
 
 ## 1.1.1
+
+### Engine
+
+- Update the microQ engine to Gearmulator 2.2.28 with the MPC DSP memory and offline MIDI adaptations. [Engine A/B on MPC One Gen 2](docs/tests/2026-12-02-engine-ab.md)
 
 ### Fixes
 
@@ -30,3 +34,17 @@
 - Use cropped 101-frame knob animations when they save decoded pixels. [MPC hardware validation](docs/tests/2026-12-03-optimization-follow-up.md#application-graphics)
 - Inline the unchanged microcontroller host-flag check to reduce CPU use during preset changes. [MPC One Gen 2 A/B](docs/tests/2026-12-03-compact4096-hdi.md#on-device-vst-cpu-comparison)
 - Share backgrounds, reuse option artwork and split the static part of the preset dial from its animation. [Release notes](release/notes-1.1.1.md)
+
+## 1.1.0
+
+### Build and installation
+
+- Migrate the build and validation tools to MPC Plugin SDK 1.1. Keep the release VST ID `VavQ` and the existing parameter order. [Release and hardware validation](release/notes-1.1.0.md#validation)
+
+### Fixes
+
+- Supply audio on demand for accelerated Bounce to Audio Track in the Arranger. Playback resumes after a completed or cancelled bounce. [Release and hardware validation](release/notes-1.1.0.md#validation)
+
+### Optimizations
+
+- Map DSP memory on demand and share graphics across three themes. Keep the 32,768-frame DSP rings by default in this release, with 4,096 frames available for testing. [Release notes](release/notes-1.1.0.md)
