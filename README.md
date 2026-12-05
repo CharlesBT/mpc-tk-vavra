@@ -48,7 +48,7 @@ There are two plugin formats. Use one of them, not both: they are the same plugi
 | Plugin format | Zip | How it is installed | Plugin folder |
 |---|---|---|---|
 | **SDK format** (MPC OS 3.10.1 or later) | `Vavra-<version>-mpc-sdk.zip` | By hand: unzip it, copy the folder `sd88me - VST - Vavra` into `VST2 Plugins` at the root of a drive the MPC can see, turn on **Preferences > Enhancements (Beta) > Enable Enhancements** and **External Plugin Support**, and restart the MPC | `VST2 Plugins/sd88me - VST - Vavra/` on that drive |
-| **Older format** (plugins listed in `MPC.settings`) | `Vavra-<version>-mpc-aarch64.zip` | With the **OpenMPC Plugin Manager**, or by hand over SSH with the zip's `install.sh` (needs root access; on a Live III add `-t /nvme/Synths`; the zip's `INSTALL.md` has the details) | `sd88me - VST - Vavra/` in the Synths folder it was installed to |
+| **OpenMPC package** | `Vavra-<version>-mpc-aarch64.zip` | With the **OpenMPC Plugin Manager**, or over SSH with the zip's `install.sh` and root access. Let the installer select the folder on MPC OS 3.10.1 or later. See the zip's `INSTALL.md` for explicit target options. | `sd88me - VST - Vavra/` under the folder selected by the installer, usually `VST2 Plugins` on current firmware |
 
 The zips are on [Releases](https://github.com/sd88me/mpc-vst-vavra/releases).
 
@@ -59,12 +59,12 @@ Your ROM goes in the plugin folder's `vavra/roms/` (the zip already has the fold
 | Plugin format | How to add your ROM |
 |---|---|
 | SDK format | By hand: over USB, or with the MPC's file browser. |
-| Older format, with the OpenMPC Plugin Manager | Use its **Your ROMs and files** step: it checks each file and copies it into the right folder. Or copy them by hand. |
-| Older format, with `install.sh` | By hand: with `scp`, over USB, or with the MPC's file browser. |
+| OpenMPC Plugin Manager | Use its **Your ROMs and files** step: it checks each file and copies it into the right folder. Or copy them by hand. |
+| OpenMPC package, with `install.sh` | By hand: with `scp`, over USB, or with the MPC's file browser. |
 
 ### Upgrading
 - **SDK format:** copy the new folder over the old one (merge it, don't delete the old folder first) so your ROM and your sound sets and favourites stay.
-- **Older format:** the OpenMPC Plugin Manager and `install.sh` upgrade in place and keep your ROM and your sound sets and favourites.
+- **OpenMPC package:** the OpenMPC Plugin Manager and `install.sh` upgrade in place and keep your ROM and your sound sets and favourites.
 
 The firmware boots in about 2 seconds. **The first time**, Vavra then reads the names and data of the 300 ROM sounds in the background, which
 takes about a minute (the status line shows "reading sound names"); they are kept in `vavra/sounds.dat`, so later loads have them at once.
@@ -145,8 +145,8 @@ The standard package keeps all three themes. To package a single theme with the 
 
 ```sh
 VAVRA_THEMES=microq ./build.sh all
-VAVRA_THEMES=microq tools/package_310.sh 1.1.1
-# dist/Vavra-1.1.1-VST2-Plugins-microq.zip
+VAVRA_THEMES=microq tools/package_310.sh 1.2.0
+# dist/Vavra-1.2.0-VST2-Plugins-microq.zip
 ```
 
 `alt` and `phoenix` are also available as single themes. In these packages the SKIN key is hidden. The standard skin uses 101
@@ -158,8 +158,8 @@ It uses a separate build directory and ZIP name. Both skin variants use the stan
 
 ```sh
 VAVRA_SKIN_ANIMATION=reduced ./build.sh all
-VAVRA_SKIN_ANIMATION=reduced tools/package_310.sh 1.1.1
-# dist/Vavra-1.1.1-VST2-Plugins-reduced-animation.zip
+VAVRA_SKIN_ANIMATION=reduced tools/package_310.sh 1.2.0
+# dist/Vavra-1.2.0-VST2-Plugins-reduced-animation.zip
 ```
 
 ```sh

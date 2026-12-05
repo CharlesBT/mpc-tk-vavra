@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 ### Presets
 
@@ -12,6 +12,8 @@
 
 - Add three-theme packages with 51 knob frames and 22 preset dial frames through `VAVRA_SKIN_ANIMATION=reduced`. The single-theme packages keep their full animations by default. [Resource optimization tests](docs/tests/2026-12-04-resource-optimization.md)
 - Use one paired load for the ARM64 JIT peripheral interrupt check and inline the microcontroller's empty HDI receive path. [Resource optimization tests](docs/tests/2026-12-04-resource-optimization.md)
+
+[Release candidate validation](docs/tests/2026-12-05-release-1.2.0.md)
 
 ## 1.1.1
 
