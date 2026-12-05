@@ -816,8 +816,9 @@ static const PSpec g_pspecs[] = {
     {"kb_save", "Key Save", 0.0f, 1.0f, 0.0f, 4609, nullptr, 0, -1, 0.0f},
     {"skin", "Skin", 0.0f, 2.0f, 0.0f, 4608, nullptr, 0, -1, 0.0f},
     {"skin_next", "Next Skin", 0.0f, 1.0f, 0.0f, 4609, nullptr, 0, -1, 0.0f},
+    {"init_sound", "INIT", 0.0f, 1.0f, 0.0f, 513, nullptr, 0, -1, 0.0f},
 };
-static const int kNumParams = 630;
+static const int kNumParams = 631;
 static const int kNumEngineParams = 437;   // 0 .. this - 1 are the engine's keys
 static const int kUiParam = 437;            // ui_open: 0 closed, k + 1 = pick-list of g_popups[k]
 static const int kNumPopups = 146;

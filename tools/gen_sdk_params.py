@@ -34,6 +34,8 @@ APPENDED = [                     # (key, name, min, max, default, flags) appende
     ("skin_next", "Next Skin", 0, 1, 0, 1 | 4096 | 512),
 ]
 
+APPENDED.append(("init_sound", "INIT", 0, 1, 0, 1 | 512))
+
 keys = [p["key"] for p in P]
 popups = [k[:-len("__open")] for k in LOCK[len(keys):len(keys) + NPOP]]
 expect = keys + [k + "__open" for k in popups] + [a[0] for a in APPENDED]

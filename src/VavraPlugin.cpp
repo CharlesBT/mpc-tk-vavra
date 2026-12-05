@@ -553,19 +553,15 @@ private:
     {
         char buf[64], key[24];
         bool changed = false;
-        const int n = engineGet("fav_count", buf, sizeof buf) ? std::atoi(buf) : 0;
+        const long generation = engineGet("fav_gen", buf, sizeof buf) ? std::strtol(buf, nullptr, 10) : 0;
         for (int i = 0; i < kFavSlots; ++i)
         {
-            std::string nm = "--";
-            if (i < n)
-            {
-                std::snprintf(key, sizeof key, "fav_name:%d", i);
-                if (engineGet(key, buf, sizeof buf) && buf[0]) nm = buf;
-            }
+            std::snprintf(key, sizeof key, "fav_name:%d", i);
+            const std::string nm = engineGet(key, buf, sizeof buf) && buf[0] ? buf : "--";
             const std::string full = std::to_string(i + 1) + " " + nm;
             if (programs_[(size_t)i].name != full) { programs_[(size_t)i].name = full; changed = true; }
         }
-        favCount_ = n;
+        favGen_ = generation;
         return changed;
     }
 
@@ -645,8 +641,8 @@ private:
         }
         {
             char b[16];
-            const int n = engineGet("fav_count", b, sizeof b) ? std::atoi(b) : 0;
-            if (n != favCount_ && nameFavs()) wantDisplay_ = true;   // new names in the PRESET menu
+            const long generation = engineGet("fav_gen", b, sizeof b) ? std::strtol(b, nullptr, 10) : 0;
+            if (generation != favGen_ && nameFavs()) wantDisplay_ = true;   // new names in the PRESET menu
         }
         if (kbDirty_.exchange(false))   // the keyboard opened or closed, or the typed name changed
         {
@@ -869,7 +865,7 @@ private:
     std::string pendingState_;                 // a project's state given before the engine booted
     std::atomic<long long> ignoreProgUntil_{0};
     int lastProgram_ = 0;   // worker thread
-    int favCount_ = -1;     // worker thread (and the constructor): the engine's favourite count the program names were made from
+    long favGen_ = -1;     // worker thread (and the constructor): the revision used to name the programs
     std::mutex kbMu_;
     std::string kbName_;                       // the name being typed on the keyboard
     bool kbShift_ = false;

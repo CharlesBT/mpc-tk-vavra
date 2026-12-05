@@ -450,8 +450,8 @@ def page_main(fn):
     base = pg.art.copy()                                                                   # the bare panel, sweeps and all
     d.ellipse((-20, 30, 1300, 800), outline=A.BLUE + (255,), width=3)                       # the oval (its bottom below the page)
     dx, dy = 1150, (BY0 + BY1) // 2                                                       # the red data dial, taller than the bar; the bar ends at it
-    KP, KQ = 100, 110                                                                      # key / knob pitch in the panel
-    pw = 20 + 6 * KP + 30 + 2 * KQ + 16
+    KP, KQ = 86, 110                                                                      # key / knob pitch in the panel
+    pw = 20 + 7 * KP + 30 + 2 * KQ + 16
     px0 = mid - pw // 2
     m = Image.new("L", pg.art.size, 0)                                                     # inside the key panel: the bare panel (the oval
     ImageDraw.Draw(m).rounded_rectangle((px0, 6, px0 + pw, BY0 + 30), 14, fill=255)        # stops at its outline, the sweeps run on)
@@ -474,11 +474,11 @@ def page_main(fn):
         d = ImageDraw.Draw(pg.art)
         dx, dy = dx + 3, dy + 4
     d.rectangle((px0 + 3, BY0 - 2, px0 + pw - 3, BY0 + 4), fill=A.BLUE + (255,))          # the panel opens into the bar
-    keys = (("all_notes_off", "PANIC"), ("init_patch", "RELOAD"), ("random_patch", "RANDOM"), ("fav_save", "+ FAV"), ("fav_delete", "- FAV"), ("skin_next", "SKIN"))
+    keys = (("all_notes_off", "PANIC"), ("init_sound", "INIT"), ("init_patch", "RELOAD"), ("random_patch", "RANDOM"), ("fav_save", "+ FAV"), ("fav_delete", "- FAV"), ("skin_next", "SKIN"))
     for i, (k, cap) in enumerate(keys):
         if k != "skin_next" or len(THEMES) > 1:
             pg.key(k, px0 + 20 + KP // 2 + i * KP, 72, cap, w=KP)
-    xd = px0 + 20 + 6 * KP + 15                                                            # a thin rule, then the output pair
+    xd = px0 + 20 + 7 * KP + 15                                                            # a thin rule, then the output pair
     d.line((xd, 22, xd, BY0 - 12), fill=A.BLUE_LT + (255,), width=2)
     pg.knob("AmpVolume", xd + 15 + KQ // 2, 78, "Volume", box=(64, 70))
     pg.knob("gain", xd + 15 + KQ // 2 + KQ, 78, "Output Gain", box=(64, 70))

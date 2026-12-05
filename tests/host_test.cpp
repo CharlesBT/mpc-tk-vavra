@@ -144,7 +144,7 @@ int main(int argc, char** argv)
     a->dispatcher(a, effGetEffectName, 0, 0, name, 0);
     CHECK(a->uniqueID == (VstInt32)0x56617651, "uid VavQ (%08x)", (unsigned)a->uniqueID);
     CHECK(!std::strcmp(name, VAVRA_EXPECT_NAME), "name \"%s\"", name);
-    CHECK(a->numParams == 630, "630 params: 0.1.0's 583 + RANDOM, the naming keyboard, the skin switch and SKIN (%d)", a->numParams);
+    CHECK(a->numParams == 631 && idx("init_sound") == 630, "631 parameters, with init_sound appended (%d)", a->numParams);
     CHECK(a->dispatcher(a, effGetVendorVersion, 0, 0, nullptr, 0) == 10000, "version 10000");
     {
         int bad = 0, i = 0;
@@ -370,6 +370,17 @@ int main(int argc, char** argv)
         key(a, idx("kb_x"));
         key(a, idx("kb_cancel"));
         CHECK(a->getParameter(a, KBO) == 0.f && engi(a, "fav_count") == 1, "CANCEL closes the keyboard, nothing saved");
+        a->setParameter(a, CUT, norm(CUT, 77));
+        settle(a, 100);
+        CHECK(engi(a, "F1Cutoff") == 77, "editing the recalled favourite changes the cutoff");
+        tap(a, idx("init_patch"), 200);
+        CHECK(engi(a, "F1Cutoff") == 21, "RELOAD restores the saved favourite's cutoff");
+        tap(a, SAVE, 100);
+        key(a, idx("kb_z"));
+        key(a, idx("kb_save"));
+        settle(a, 120);
+        CHECK(engi(a, "fav_count") == 1 && progName(a, 0) == "1 " + eng(a, "fav_name:0") &&
+              progName(a, 0) != "1 My Pad", "saving the same sound renames its slot immediately");
         tap(a, DEL);
         CHECK(engi(a, "fav_count") == 0 && progName(a, 0) == "1 --", "-FAV: program 1 = \"%s\"", progName(a, 0).c_str());
     }
