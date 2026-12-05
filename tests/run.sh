@@ -26,7 +26,7 @@ N="${VAVRA_NAME:-Vavra}"
 version_flag=()
 if [ -n "${VAVRA_VERSION_CODE:-}" ]; then version_flag=(-DVAVRA_VERSION="$VAVRA_VERSION_CODE"); fi
 g++ $S -Wall -Wextra -DVAVRA_TEST -DVAVRA_NAME="\"$N\"" "${version_flag[@]}" -I"$SDK/framework" -I"$MV/wrapper" -Isrc -c src/VavraPlugin.cpp -o "$T/plugin.o"
-g++ $S -DVAVRA_EXPECT_NAME="\"$N\"" -I"$SDK/framework" -Isrc -c tests/host_test.cpp -o "$T/host_test.o"
+g++ $S -DVAVRA_EXPECT_VERSION="${VAVRA_VERSION_CODE:-10000}" -DVAVRA_EXPECT_NAME="\"$N\"" -I"$SDK/framework" -Isrc -c tests/host_test.cpp -o "$T/host_test.o"
 g++ $S -o "$T/vavratest" "$T/plugin.o" "$T/host_test.o" -Wl,--start-group $libs -Wl,--end-group -ldl -lm
 pf="$(mktemp -d)"; trap 'rm -rf "$pf"' EXIT
 mkdir -p "$pf/vavra"; cp -r "$ROMS" "$pf/vavra/roms"; cp plugin.json "$pf/"
