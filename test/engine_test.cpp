@@ -166,6 +166,22 @@ int main(int argc, char **argv) {
     rms = render_rms(e, j, secs, &pk);
     e->midi(j, off, 3);
     CHECK(rms > 0.0005, "restored note -> rms %.4f peak %.3f", rms, pk);
+    const int bankCount = std::stoi(get(e, j, "bank_count"));
+    if (bankCount > 10) {
+        std::string laterBankState = st;
+        const auto bank = laterBankState.find("\"bank\":0");
+        CHECK(bank != std::string::npos, "saved state names the first bank");
+        if (bank != std::string::npos) {
+            laterBankState.replace(bank, sizeof("\"bank\":0") - 1, "\"bank\":10");
+            e->set_param(j, "state", laterBankState.c_str());
+            CHECK(get(e, j, "bank_index") == "10" &&
+                  get(e, j, "bank_page_text") == "2 / " + std::to_string((bankCount + 9) / 10) &&
+                  get(e, j, "bank_slot_1_on") == "1", "restored file bank is selected on BANKS page 2");
+            e->set_param(j, "state", st.c_str());
+        }
+    } else {
+        printf("skip bank-page restore (needs at least 11 banks)\n");
+    }
     printf("stats: %s\n", get(e, j, "engine_stats").c_str());
     // the ROM names (a background microQ harvests them once, then names.dat): wait for them when a run starts without the cache
     auto t1 = std::chrono::steady_clock::now();

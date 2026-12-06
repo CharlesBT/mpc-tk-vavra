@@ -1206,6 +1206,7 @@ void restore_state(Inst *in, const char *s) {
         return q ? atoi(q + strlen(k)) : def;
     };
     in->bank = clampi(num("\"bank\":", 0), 0, bank_count(in) - 1);
+    in->bank_page = in->bank / kBankTiles;
     in->preset = clampi(num("\"preset\":", 0), 0, std::max(0, bank_size(in, in->bank) - 1));
     in->page = in->preset / VV_PATCH_TILES;
     in->gain = clampi(num("\"gain\":", 100), 10, 400);
@@ -1328,7 +1329,7 @@ void eng_set(void *p, const char *key, const char *val) {
         int total = 0;
         for (int b = 0; b < bank_count(in); b++) total += bank_size(in, b);
         if (total < 2) return;
-        static std::mt19937 rng((unsigned)std::chrono::steady_clock::now().time_since_epoch().count());
+        static thread_local std::mt19937 rng((unsigned)std::chrono::steady_clock::now().time_since_epoch().count());
         for (int tries = 0; tries < 8; tries++) {
             int k = (int)(rng() % (unsigned)total), b = 0;
             while (k >= bank_size(in, b)) k -= bank_size(in, b++);
