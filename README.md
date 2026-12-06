@@ -1,4 +1,6 @@
-# Vavra for MPC
+# 0-TK-VAVRA for Akai MPC
+
+Repository: `mpc-tk-vavra`. Choose **0-TK-VAVRA** in the MPC plugin browser after installing the matching package.
 
 A Waldorf microQ emulation that runs as a plugin instrument on **64-bit Akai MPC standalones** (MPC Live III and other Gen2 MPCs),
 with a full touchscreen editor and Q-Link control.
@@ -47,14 +49,14 @@ There are two plugin formats. Use one of them, not both: they are the same plugi
 
 | Plugin format | Zip | How it is installed | Plugin folder |
 |---|---|---|---|
-| **SDK format** (MPC OS 3.10.1 or later) | `Vavra-<version>-mpc-sdk.zip` | By hand: unzip it, copy the folder `sd88me - VST - Vavra` into `VST2 Plugins` at the root of a drive the MPC can see, turn on **Preferences > Enhancements (Beta) > Enable Enhancements** and **External Plugin Support**, and restart the MPC | `VST2 Plugins/sd88me - VST - Vavra/` on that drive |
-| **OpenMPC package** | `Vavra-<version>-mpc-aarch64.zip` | With the **OpenMPC Plugin Manager**, or over SSH with the zip's `install.sh` and root access. Let the installer select the folder on MPC OS 3.10.1 or later. See the zip's `INSTALL.md` for explicit target options. | `sd88me - VST - Vavra/` under the folder selected by the installer, usually `VST2 Plugins` on current firmware |
+| **SDK format** (MPC OS 3.10.1 or later) | `0-TK-VAVRA-<version>-mpc-sdk.zip` | By hand: unzip it, copy the folder `sd88me - VST - 0-TK-VAVRA` into `VST2 Plugins` at the root of a drive the MPC can see, turn on **Preferences > Enhancements (Beta) > Enable Enhancements** and **External Plugin Support**, and restart the MPC | `VST2 Plugins/sd88me - VST - 0-TK-VAVRA/` on that drive |
+| **OpenMPC package** | `0-TK-VAVRA-<version>-mpc-aarch64.zip` | With the **OpenMPC Plugin Manager**, or over SSH with the zip's `install.sh` and root access. Let the installer select the folder on MPC OS 3.10.1 or later. See the zip's `INSTALL.md` for explicit target options. | `sd88me - VST - 0-TK-VAVRA/` under the folder selected by the installer, usually `VST2 Plugins` on current firmware |
 
-The zips are on [Releases](https://github.com/sd88me/mpc-vst-vavra/releases).
+Build the TK archives locally with `./release.sh`.
 
 ### Adding your ROM
 Your ROM goes in the plugin folder's `vavra/roms/` (the zip already has the folder), for example
-`VST2 Plugins/sd88me - VST - Vavra/vavra/roms/`. Sound sets go in `vavra/banks/` (optional).
+`VST2 Plugins/sd88me - VST - 0-TK-VAVRA/vavra/roms/`. Sound sets go in `vavra/banks/` (optional).
 
 | Plugin format | How to add your ROM |
 |---|---|
@@ -73,7 +75,7 @@ takes about a minute (the status line shows "reading sound names"); they are kep
 
 Your favourites and your own files are kept in the plugin folder on the MPC, not in your projects (a project keeps only the sound its
 track uses). Back them up before you update the plugin or MPC OS, reset the device, or move to another MPC. These are the files to keep,
-inside the plugin folder `sd88me - VST - Vavra`:
+inside the plugin folder `sd88me - VST - 0-TK-VAVRA`:
 
 | File or folder | What it holds |
 |---|---|
@@ -89,7 +91,7 @@ It is in `VST2 Plugins` on one of the MPC's drives, or in a Synths folder (`/sdc
 depending on how Vavra was installed. Over SSH (root access), this prints its path:
 
 ```bash
-ssh root@<device-ip> 'find /sdcard /nvme /media -maxdepth 3 -type d -name "sd88me - VST - Vavra" 2>/dev/null'
+ssh root@<device-ip> 'find /sdcard /nvme /media -maxdepth 3 -type d -name "sd88me - VST - 0-TK-VAVRA" 2>/dev/null'
 ```
 
 ### Backing up
@@ -98,7 +100,7 @@ ssh root@<device-ip> 'find /sdcard /nvme /media -maxdepth 3 -type d -name "sd88m
   plugin folder (the path above without its last part) in place of `<parent folder>`:
 
   ```bash
-  ssh root@<device-ip> 'cd "<parent folder>" && tar cf - "sd88me - VST - Vavra"' > vavra-backup.tar
+  ssh root@<device-ip> 'cd "<parent folder>" && tar cf - "sd88me - VST - 0-TK-VAVRA"' > vavra-backup.tar
   ```
 
 ### Restoring
@@ -111,7 +113,7 @@ old folder over the new one: that would put the old version of the plugin back t
 
   ```bash
   mkdir vavra-backup && tar xf vavra-backup.tar -C vavra-backup
-  tar cf - -C "vavra-backup/sd88me - VST - Vavra" "vavra/favourites.dat" "vavra/banks" "vavra/roms" "vavra-skin.txt" | ssh root@<device-ip> 'cd "<plugin folder>" && tar xf -'
+  tar cf - -C "vavra-backup/sd88me - VST - 0-TK-VAVRA" "vavra/favourites.dat" "vavra/banks" "vavra/roms" "vavra-skin.txt" | ssh root@<device-ip> 'cd "<plugin folder>" && tar xf -'
   ```
 
 Then remove Vavra from its tracks and add it again (or reopen the project), so it reads the restored files.
@@ -132,7 +134,7 @@ of [mpc-vst-plugins](https://github.com/sd88me/mpc-vst-plugins) for `wrapper/eng
 (default `~/mpc-vst-plugins`). Set `MPC_SDK` to try another SDK checkout or `MPC_TOOLCHAIN` to an absolute path to a local AArch64 Linux CMake
 toolchain to build with CMake and Ninja directly.
 ```
-./build.sh                     # build/sdk/"sd88me - VST - Vavra"
+./build.sh                     # build/sdk/"sd88me - VST - 0-TK-VAVRA"
 ./build.sh test                # Linux host tests (ASan/UBSan and host_sim); set VAVRA_ROMS or use ./data/roms
 ./build.sh beta                # "Vavra 2 Beta" (VavB), for side-by-side testing
 ./release.sh                   # both installation formats in dist/ and their SHA256SUMS
@@ -146,7 +148,7 @@ The standard package keeps all three themes. To package a single theme with the 
 ```sh
 VAVRA_THEMES=microq ./build.sh all
 VAVRA_THEMES=microq tools/package_310.sh 1.2.0
-# dist/Vavra-1.2.0-VST2-Plugins-microq.zip
+# dist/0-TK-VAVRA-1.2.0-VST2-Plugins-microq.zip
 ```
 
 `alt` and `phoenix` are also available as single themes. In these packages the SKIN key is hidden. The standard skin uses 101
@@ -159,7 +161,7 @@ It uses a separate build directory and ZIP name. Both skin variants use the stan
 ```sh
 VAVRA_SKIN_ANIMATION=reduced ./build.sh all
 VAVRA_SKIN_ANIMATION=reduced tools/package_310.sh 1.2.0
-# dist/Vavra-1.2.0-VST2-Plugins-reduced-animation.zip
+# dist/0-TK-VAVRA-1.2.0-VST2-Plugins-reduced-animation.zip
 ```
 
 ```sh

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Plugin name
+
+- Set the MPC browser name to `0-TK-VAVRA` in the `mpc-tk-vavra` copy. [Name and package metadata checks](docs/tests/2026-12-06-tk-plugin-name.md)
+
 ### Fixes
 
 - Restore the BANKS page that contains the saved bank when loading a project with an edited sound. [Regression checks](docs/tests/2026-12-06-code-review.md)

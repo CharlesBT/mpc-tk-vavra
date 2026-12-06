@@ -71,12 +71,12 @@ __attribute__((destructor)) static void finalizeDso() {
 #include <vector>
 
 #ifdef VAVRA_BETA
-#define VAVRA_NAME "Vavra 2 Beta"
+#define VAVRA_NAME "0-TK-VAVRA 2 Beta"
 #define VAVRA_UID 'V', 'a', 'v', 'B'
 #endif
 
 #ifndef VAVRA_NAME
-#define VAVRA_NAME "Vavra"
+#define VAVRA_NAME "0-TK-VAVRA"
 #endif
 #ifndef VAVRA_UID
 #define VAVRA_UID 'V', 'a', 'v', 'Q'

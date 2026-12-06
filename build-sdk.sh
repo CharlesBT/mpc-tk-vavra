@@ -6,10 +6,10 @@ SDK="$(cd -- "${MPC_SDK:-$PWD/vendor/mpc-plugin-builder-sdk}" && pwd)"
 export MPC_VST="$(cd -- "${MPC_VST:-$HOME/mpc-vst-plugins}" && pwd)"
 export MPC_SDK="$SDK"
 IMAGE=xenia-a64-builder
-NAME=Vavra; UID_=VavQ; SLUG=vavra; BETA=OFF; BUILD=build/a64-sdk
+NAME=0-TK-VAVRA; UID_=VavQ; SLUG=vavra; BETA=OFF; BUILD=build/a64-sdk
 case "${1:-all}" in
   all|test) ;;
-  beta) NAME="Vavra 2 Beta"; UID_=VavB; SLUG=vavra2beta; BETA=ON; BUILD=build/a64-sdk-beta ;;
+  beta) NAME="0-TK-VAVRA 2 Beta"; UID_=VavB; SLUG=vavra2beta; BETA=ON; BUILD=build/a64-sdk-beta ;;
   *) echo "usage: $0 [all|test|beta]" >&2; exit 1 ;;
 esac
 VERSION="${2:-$(python3 -c 'import json; print(json.load(open("plugin.json"))["version"])')}"

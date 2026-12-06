@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VER="${1:?usage: tools/package_310.sh <version>}"
-NAME="sd88me - VST - Vavra"
+NAME="sd88me - VST - 0-TK-VAVRA"
 case "${VAVRA_THEMES:-microq,alt,phoenix}" in
   microq,alt,phoenix) SRC="build/sdk/$NAME"; STAGE="dist"; SUFFIX="" ;;
   microq|alt|phoenix) SRC="build/sdk-$VAVRA_THEMES/$NAME"; STAGE="build/package-$VAVRA_THEMES"; SUFFIX="-$VAVRA_THEMES" ;;
@@ -16,7 +16,7 @@ case "${VAVRA_SKIN_ANIMATION:-full}" in
   *) echo "VAVRA_SKIN_ANIMATION must be full or reduced" >&2; exit 1 ;;
 esac
 OUT="$STAGE/VST2 Plugins/$NAME"
-ZIP="$PWD/dist/Vavra-$VER-VST2-Plugins$SUFFIX.zip"
+ZIP="$PWD/dist/0-TK-VAVRA-$VER-VST2-Plugins$SUFFIX.zip"
 python3 tools/validate_sdk.py --public "$SRC"
 python3 - "$SRC/plugin.json" "$VER" <<'PY'
 import json, sys
