@@ -45,36 +45,6 @@ WORD_SH = BLUE_DK              # its shadow
 FILL = (34, 120, 214)          # the value fill: the panel's blue, a little brighter
 FILL_RED = (255, 70, 40)
 
-THEME = "microq"
-_MICROQ = {k: v for k, v in globals().items() if k.isupper() and isinstance(v, tuple)}
-# the alternative skin: the dark-blue microQ (Keyboard / Omega / later desktops): navy panel, light steel band, oval and frames, light
-# captions, the same green LCD, black knobs and red data dial
-NAVY = (34, 46, 80)
-_ALT = dict(YELLOW=NAVY, YELLOW_HI=(74, 90, 128), YELLOW_LO=(25, 34, 62), BLUE=(158, 174, 202), BLUE_DK=(214, 222, 238),
-            BLUE_LT=(120, 138, 172), CREAM=(218, 226, 240), INK=(20, 30, 60), VALUE=(236, 240, 250), TILE_INK=(236, 240, 250), ON_BLUE=(24, 34, 64), SEL=NAVY, TILE=(200, 214, 240),
-            SHADOW=(0, 4, 18), SMOKE=(60, 66, 84), FLUTE=(52, 60, 82), TRACK=(14, 20, 40), TRACK_HI=(120, 140, 180),
-            WORD=(26, 36, 68), WORD_SH=(232, 238, 248), FILL=(110, 190, 255))
-# the third: the Phoenix Edition (500 made): a charcoal panel, maroon band, frames and dial ring, white print, a blue LCD with pale text
-_PHOENIX = dict(YELLOW=(30, 28, 30), YELLOW_HI=(60, 52, 54), YELLOW_LO=(20, 18, 20), BLUE=(124, 34, 42), BLUE_DK=(236, 230, 230),
-                BLUE_LT=(150, 64, 70), CREAM=(226, 216, 216), INK=(34, 20, 22), VALUE=(240, 236, 236), TILE_INK=(240, 236, 236),
-                ON_BLUE=WHITE, SEL=(64, 14, 20), TILE=(200, 120, 124), SHADOW=(0, 0, 0), SMOKE=(66, 60, 60), FLUTE=(62, 56, 56),
-                TRACK=(8, 6, 6), TRACK_HI=(96, 70, 70), WORD=(240, 236, 236), WORD_SH=(52, 10, 16), FILL=(232, 64, 58),
-                FILL_RED=(255, 156, 48), LCD=(36, 66, 220), LCD_HI=(58, 98, 252), LCD_DK=(110, 140, 255), LCD_INK=(206, 220, 255),
-                LCD_TINT=(10, 20, 90), LCD_FRAME=(14, 8, 10))
-
-
-def set_theme(name):
-    """Swap the palette for a theme (make_tui.py builds every page once per theme in VAVRA_THEMES): "microq" the yellow panel,
-    "alt" the dark-blue microQ. Colours are read at draw time (no palette default arguments), so a swap reaches every primitive."""
-    global THEME
-    THEME = name
-    globals().update(_MICROQ)
-    if name == "alt":
-        globals().update(_ALT)
-    elif name == "phoenix":
-        globals().update(_PHOENIX)
-
-
 _fonts = {}
 
 

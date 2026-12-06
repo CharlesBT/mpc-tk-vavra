@@ -28,10 +28,9 @@ APPENDED = [                     # (key, name, min, max, default, flags) appende
     ("kb_space", "Key Space", 0, 1, 0, 1 | 4096 | 512), ("kb_bksp", "Key Delete", 0, 1, 0, 1 | 4096 | 512),
     ("kb_shift", "Key Shift", 0, 1, 0, 1 | 4096 | 512), ("kb_cancel", "Key Cancel", 0, 1, 0, 1 | 4096 | 512),
     ("kb_save", "Key Save", 0, 1, 0, 1 | 4096 | 512),
-    # the skin switch (Xenia's): 0 the yellow microQ, 1 the dark-blue one, 2 the Phoenix Edition. kLocal: one setting for the whole
-    # MPC (<plugin folder>/vavra-skin.txt), a project load leaves it alone. SKIN (skin_next) steps it round.
-    ("skin", "Skin", 0, 2, 0, 4096 | 512),
-    ("skin_next", "Next Skin", 0, 1, 0, 1 | 4096 | 512),
+    # Keep retired controls at their published indices for project compatibility.
+    ("skin", "Reserved", 0, 1, 0, 32 | 512),
+    ("skin_next", "Reserved", 0, 1, 0, 32 | 512),
 ]
 
 APPENDED.append(("init_sound", "INIT", 0, 1, 0, 1 | 512))
@@ -136,9 +135,7 @@ out += ["", "static const PSpec g_pspecs[] = {"] + rows + ["};",
                                                                                       LOCK.index("kb_1"), len(KB_CHARS) + 5),
         "static const char kKbChars[] = %s;   // the character keys from kKbFirst, then space, delete, shift, cancel, save" % json.dumps(KB_CHARS),
         "static const int kFavNameMax = 20;",
-        "static const int kSkin = %d;               // the skin switch (kLocal, global)" % LOCK.index("skin"),
-        "static const int kSkinNext = %d;           // SKIN: the next skin" % LOCK.index("skin_next"),
-        "static const int kSkinCount = 3;", ""]
+        ""]
 with open(os.path.join(ROOT, "src", "params_gen.h"), "w", encoding="utf-8", newline="\n") as header:
     header.write("\n".join(out))
 print("src/params_gen.h: %d params (%d engine, ui_open, %d reserved, %d appended)" % (len(LOCK), len(P), len(popups) - 1, len(APPENDED)))

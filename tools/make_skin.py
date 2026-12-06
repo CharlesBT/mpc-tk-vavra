@@ -12,18 +12,13 @@ OUT = os.path.join(ROOT, "vst")
 PARTS = os.path.join(ROOT, "skin", "parts")
 FONT = os.path.join(OUT, "fonts")
 Y86, W, H = 86, 1280, 628
-# LOOK (env VAVRA_LOOK): "rings" = gearmulator's mqDefault; "yellow" = the first microQ's panel; "navy" = the later dark blue one
-LOOK = os.environ.get("VAVRA_LOOK", "rings")
-PAL = {
-    #          panel fill        title bar       body             label           title text      dim             bg (None: rings)
-    "rings":  ((207, 151, 46), (207, 151, 46), (112, 112, 112), (255, 218, 148), (24, 20, 12), (210, 196, 170), None),
-    "yellow": ((28, 52, 130), (28, 52, 130), (246, 214, 40), (22, 40, 112), (255, 255, 255), (60, 76, 130), (246, 214, 40)),
-    "navy":   ((186, 198, 222), (186, 198, 222), (34, 46, 78), (236, 240, 250), (28, 40, 72), (150, 164, 196), (34, 46, 78)),
-}[LOOK]
-GOLD, GOLD_DARK, BODY, CREAM, INK, DIM, FLAT = PAL
-GOLD_DARK = (168, 122, 36) if FLAT is None else PAL[0]
-SUB = INK if FLAT is None else CREAM          # headings inside a panel body
-LIVE = "ffda94" if FLAT is None else "%02x%02x%02x" % CREAM
+GOLD = (207, 151, 46)
+GOLD_DARK = (168, 122, 36)
+BODY = (112, 112, 112)
+CREAM = (255, 218, 148)
+INK = (24, 20, 12)
+DIM = (210, 196, 170)
+LIVE = "ffda94"
 KNOB = 84
 
 PARAMS = {p["key"]: p for p in json.load(open(os.path.join(OUT, "params.json")))["params"]}
@@ -34,15 +29,8 @@ def F(size, face="LiberationSans-Bold.ttf"):
     return _f[(size, face)]
 TITLE = "LiberationSans-BoldItalic.ttf"
 
-BG = Image.open(os.path.join(PARTS, "bg.png")).convert("RGB") if FLAT is None else Image.new("RGB", (W, H), FLAT)
+BG = Image.open(os.path.join(PARTS, "bg.png")).convert("RGB")
 LOGO = Image.open(os.path.join(PARTS, "logo.png")).convert("RGBA")
-if FLAT is not None:      # the hardware looks: only the "Vavra" script, in the label colour
-    a = LOGO.split()[3]
-    r, g, b = LOGO.convert("RGB").split()
-    dark = Image.eval(r, lambda v: 255 if v < 60 else 0)
-    mask = Image.composite(a, Image.new("L", a.size, 0), dark).crop((0, int(LOGO.height * 0.33), LOGO.width, LOGO.height))
-    LOGO = Image.new("RGBA", mask.size, CREAM + (0,))
-    LOGO.putalpha(mask)
 lines = []
 emit = lines.append
 
@@ -54,40 +42,18 @@ class Page:
         self.d = ImageDraw.Draw(self.im)
         self.widgets = []
 
-    def chip(self, cx, y, text, size=17, font="LiberationSans-Bold.ttf"):
-        """a label on a contrast chip (the hardware looks), centred at cx, top at y"""
-        f = F(size, font)
-        tw = int(self.d.textlength(text, font=f))
-        inv = getattr(self, "inv", False)          # on a solid panel: the panel's own colours, swapped
-        self.d.rounded_rectangle((cx - tw // 2 - 9, y - 3, cx + tw // 2 + 9, y + size + 4), (size + 7) // 2, fill=BODY if inv else GOLD)
-        self.d.text((cx, y), text, font=f, fill=CREAM if inv else INK, anchor="ma")
-
     def heading(self, cx, y, text):
         """a heading inside a panel body (SLOT 1, OSC 1 ...)"""
-        if FLAT is None:
-            self.d.text((cx, y), text, font=F(18, TITLE), fill=SUB, anchor="ma")
-        else:
-            self.chip(cx, y, text, 17, TITLE)
+        self.d.text((cx, y), text, font=F(18, TITLE), fill=INK, anchor="ma")
 
-    def panel(self, x, y, w, h, title=None, solid=False):
+    def panel(self, x, y, w, h, title=None):
         """an mqDefault section: gold frame, darker gold title bar with a dark italic title, grey body"""
-        if FLAT is None:
-            self.d.rounded_rectangle((x, y, x + w, y + h), 6, fill=GOLD)
-            self.d.rectangle((x + 3, y + 30, x + w - 3, y + h - 3), fill=BODY)
-            if title:
-                self.d.text((x + 12, y + 4), title, font=F(21, TITLE), fill=INK)
-            return
-        # the microQ panel: a rounded frame in the contrast colour with a full-width title bar (solid: filled, for the display areas)
-        self.d.rounded_rectangle((x, y, x + w, y + h), 12, outline=GOLD, width=3, fill=GOLD if solid else None)
+        self.d.rounded_rectangle((x, y, x + w, y + h), 6, fill=GOLD)
+        self.d.rectangle((x + 3, y + 30, x + w - 3, y + h - 3), fill=BODY)
         if title:
-            self.d.rounded_rectangle((x, y, x + w, y + 30), 12, fill=GOLD)
-            self.d.rectangle((x, y + 14, x + w, y + 30), fill=GOLD)
-            self.d.text((x + 14, y + 4), title, font=F(19, TITLE), fill=INK)
+            self.d.text((x + 12, y + 4), title, font=F(21, TITLE), fill=INK)
 
     def label(self, cx, y, s, size=17, color=None):
-        if FLAT is not None and color is None:
-            self.chip(cx, y, s, size - 1)
-            return
         self.d.text((cx, y), s, font=F(size), fill=color or CREAM, anchor="ma")
 
     def ctl(self, cx, cy, key, label, w=None):
@@ -170,22 +136,16 @@ theme_tile_on=6e5114
 label_scale=1.25
 style=td3
 art_css=skin.css
-knob_strip=images/KNOBSTRIP.png
+knob_strip=images/knob_mq.png
 qlink_bounds=column""")
 
 
 def header(p):
     """the logo, and the bank / sound steppers in the microQ's LCD green"""
-    lg = LOGO.resize((int(LOGO.width * 0.36), int(LOGO.height * 0.36)), Image.LANCZOS) if FLAT is None else LOGO.resize((int(LOGO.width * 0.42), int(LOGO.height * 0.42)), Image.LANCZOS)
-    p.im.paste(lg, (16, 4 if FLAT is None else 18), lg)
-    if FLAT is None:
-        p.d.rounded_rectangle((280, 8, 1272, 108), 6, fill=GOLD)
-        p.d.rectangle((283, 38, 1269, 105), fill=BODY)
-    else:
-        p.d.rounded_rectangle((280, 8, 1272, 108), 12, outline=GOLD, width=3, fill=GOLD)
-        for x0, t in ((282, "BANK"), (602, "SOUND")):
-            tw = int(p.d.textlength(t, font=F(19, TITLE)))
-            p.d.rounded_rectangle((x0, 8, x0 + tw + 24, 34), 10, fill=GOLD)
+    lg = LOGO.resize((int(LOGO.width * 0.36), int(LOGO.height * 0.36)), Image.LANCZOS)
+    p.im.paste(lg, (16, 4), lg)
+    p.d.rounded_rectangle((280, 8, 1272, 108), 6, fill=GOLD)
+    p.d.rectangle((283, 38, 1269, 105), fill=BODY)
     p.d.text((292, 12), "BANK", font=F(19, TITLE), fill=INK)
     p.d.text((612, 12), "SOUND", font=F(19, TITLE), fill=INK)
     p.widgets.append('stepper w=290 h=44 cx=440 cy=%d label="" key=bank_index get=bank_name prev=bank_prev next=bank_next style=dotmatrix persistent=1' % (72 + Y86))
@@ -209,8 +169,7 @@ for i, k in enumerate(("lcd1", "lcd2", "loading_status", "engine_stats")):
     p.widgets.append('readout cx=540 cy=%d w=690 h=40 label="" key=%s box=0 tsize=24 tcolor=08200a tweight=700' % (184 + i * 50 + Y86, k))
 p.button(1086, 210, "all_notes_off", "PANIC")
 p.button(1086, 300, "init_patch", "RELOAD")
-p.panel(8, 394, 1264, 226, "QUICK EDIT", solid=True)
-p.inv = FLAT is not None
+p.panel(8, 394, 1264, 226, "QUICK EDIT")
 p.row(8, 1272, 520, [("F1Cutoff", "Cutoff 1"), ("F1Resonance", "Reso 1"), ("F1EnvMod", "Env Mod 1"), ("FilterEnvDecay", "F.Env Decay"),
                      ("AmpEnvAttack", "Attack"), ("AmpEnvRelease", "Release"), ("Lfo1Speed", "LFO 1 Speed"), ("FX2Mix", "FX 2 Mix"), ("gain", "Gain %")])
 p.done()
@@ -417,18 +376,5 @@ for first in (0, 8):
                 p.widgets.append('popup cx=%d cy=%d w=124 h=34 label="" key=%s' % (cx, y + Y86, key))
     p.done()
 
-THEMES = {
-    "yellow": dict(theme_bg="f6d628", theme_panel="f6d628", theme_line="1c3482", theme_ink="16286f", theme_ink_dim="3c4c82", theme_accent="ffffff",
-                   theme_accent_hi="ffffff", theme_lcd="0e1c52", theme_box="1c3482", theme_seg_active="1c3482", theme_seg_inactive="d8bc1c",
-                   theme_seg_active_tx="ffffff", theme_btn_bg="3c5cc0", theme_btn_text="ffffff", theme_btn_text_plain="ffffff", theme_display_bezel="1c3482",
-                   theme_tile_on="c8202a"),
-    "navy": dict(theme_bg="222e4e", theme_panel="222e4e", theme_line="bac6de", theme_ink="ecf0fa", theme_ink_dim="96a4c4", theme_accent="ecf0fa",
-                 theme_accent_hi="ffffff", theme_lcd="141c32", theme_box="141c32", theme_seg_active="bac6de", theme_seg_inactive="141c32",
-                 theme_seg_active_tx="1c2848", theme_btn_bg="141c32", theme_btn_text="ecf0fa", theme_btn_text_plain="ecf0fa", theme_display_bezel="bac6de",
-                 theme_tile_on="c8202a"),
-}
-if LOOK in THEMES:
-    lines = [("%s=%s" % (l.split("=")[0], THEMES[LOOK][l.split("=")[0]])) if l.split("=")[0] in THEMES[LOOK] else l for l in lines[:1]] + lines[1:]
-    lines[0] = "\n".join(("%s=%s" % (l.split("=")[0], THEMES[LOOK][l.split("=")[0]])) if l.split("=")[0] in THEMES[LOOK] else l for l in lines[0].split("\n"))
-open(os.path.join(OUT, "layout.conf"), "w").write(("\n".join(lines) + "\n").replace("KNOBSTRIP", "knob_mq" if FLAT is None else "knob_fp"))
+open(os.path.join(OUT, "layout.conf"), "w").write(("\n".join(lines) + "\n"))
 print("layout.conf: %d lines" % len(lines))

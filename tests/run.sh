@@ -22,7 +22,7 @@ for l in libvavra_dsp.a mqLib/libmqLib.a wLib/libwLib.a hardwareLib/libhardwareL
          libresample/libresample.a dsp56kEmu/libdsp56kEmu.a dsp56kBase/libdsp56kBase.a asmjit/libasmjit.a vtuneSdk/libvtuneSdk.a; do libs="$libs $B/$l"; done
 T=build/test; mkdir -p "$T"
 S="-fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer -O1 -g -std=c++17 -pthread"
-N="${VAVRA_NAME:-0-TK-VAVRA}"
+N="${VAVRA_NAME:-VAVRA}"
 version_flag=()
 if [ -n "${VAVRA_VERSION_CODE:-}" ]; then version_flag=(-DVAVRA_VERSION="$VAVRA_VERSION_CODE"); fi
 g++ $S -Wall -Wextra -DVAVRA_TEST -DVAVRA_NAME="\"$N\"" "${version_flag[@]}" -I"$SDK/framework" -I"$MV/wrapper" -Isrc -c src/VavraPlugin.cpp -o "$T/plugin.o"

@@ -29,30 +29,13 @@ KNOB_SIZES = (KNOB, BIG)
 DIAL = 250
 
 
-ANIMATION = os.environ.get("VAVRA_SKIN_ANIMATION") or "full"
-if ANIMATION not in ("full", "reduced"):
-    sys.exit("VAVRA_SKIN_ANIMATION must be full or reduced")
-# Keep both endpoints and use every second knob frame and every third dial frame.
-KNOB_FRAMES, DIAL_FRAMES = (51, 22) if ANIMATION == "reduced" else (101, 64)
+KNOB_FRAMES, DIAL_FRAMES = 101, 64
 
 
 def kname(kind, size):
     """the component (and film strip) of a knob: kind "", "_red" or "_bi"; sizes other than KNOB carry their size"""
     return "vknob%s%s" % (kind, "" if size == KNOB else str(size))
 CLEAR = "clear.png"
-# The skin switch (parameter "skin", global): every page is built once per theme and the passes are merged into one TUI.json, each entry
-# shown only while skin == its theme's index: microq (0, the yellow panel), alt (1, the dark-blue microQ), phoenix (2, the Phoenix
-# Edition). VAVRA_THEMES=microq builds one. SKIN (skin_next) steps round them.
-ALL_THEMES = ("microq", "alt", "phoenix")              # order of the plugin's skin parameter
-THEMES = tuple((os.environ.get("VAVRA_THEMES") or ",".join(ALL_THEMES)).split(","))
-if THEMES != ALL_THEMES and not (len(THEMES) == 1 and THEMES[0] in ALL_THEMES):
-    sys.exit("VAVRA_THEMES must name one of microq, alt, phoenix, or all three in that order")
-THEME = THEMES[0]
-
-
-def tag(name):
-    """a file / component name for the theme being built (the first theme keeps the plain names)"""
-    return name if THEME == THEMES[0] else "%s_%s" % (THEME, name)
 
 
 def PI(key):
@@ -148,9 +131,7 @@ def focus_style():
 FIELDS = set()                                         # (w, h) of every display field that steps a value (display_row)
 FIELD_KEY = {"bank_name": "bank_index", "preset_name": "preset"}
 DIAL_STRIP = f"dial_vv_{DIAL_FRAMES}f.png"
-DIAL_ART = {}
 KNOB_ART = {}
-COMPACT_KNOBS = os.environ.get("VAVRA_COMPACT_KNOBS", "1") == "1"
 
 
 def knob_strip_name(kind, size):
@@ -164,7 +145,7 @@ def invisible_slider(name, b, orientation):
                                 "handleName": "Data"}, b)
 
 
-def definitions():
+def definitions(dial_art):
     knob_actions = [act("Mouse Down", "Q-Link"), act("Double Click", "Show Overlay", "knob overlay"),
                     act("Enter Pressed", "Show Overlay", "knob overlay")]
 
@@ -186,18 +167,14 @@ def definitions():
         ("overlayType", "Knob With Header"), ("scaleType", "Linear"), ("polarityType", "Unipolar"),
         ("showMinusSign", True), ("handleName", "Data")), "0 0 1280 800", focus="Yes")], ignore=True)
     out = [{"key": "knob overlay", "value": overlay}]
-    for t in THEMES:
-        pre = "" if t == THEMES[0] else t + "_"
-        A.set_theme(t)
-        for size in KNOB_SIZES:
-            for kind in ("", "_red", "_bi"):
-                out.append({"key": pre + kname(kind, size), "value": knob_def(pre + knob_strip_name(kind, size), size, KNOB_FRAMES)})
-        out.append({"key": pre + "vdial", "value": component([
-            entry("focus", "Focus", focus_style(), f"-6 -6 {DIAL + 12} {DIAL + 12}", visible="WhenFocussed"),
-            *DIAL_ART[t],
-            invisible_slider("knob", f"0 0 {DIAL} {DIAL}", "Vertical"),
-        ], actions=knob_actions)})
-    A.set_theme(THEMES[0])
+    for size in KNOB_SIZES:
+        for kind in ("", "_red", "_bi"):
+            out.append({"key": kname(kind, size), "value": knob_def(knob_strip_name(kind, size), size, KNOB_FRAMES)})
+    out.append({"key": "vdial", "value": component([
+        entry("focus", "Focus", focus_style(), f"-6 -6 {DIAL + 12} {DIAL + 12}", visible="WhenFocussed"),
+        *dial_art,
+        invisible_slider("knob", f"0 0 {DIAL} {DIAL}", "Vertical"),
+    ], actions=knob_actions)})
     for w, h in sorted(FIELDS):      # an invisible value slider over a live name: the data wheel, a Q-Link or a drag steps it
         out.append({"key": "lcdfield%dx%d" % (w, h), "value": component([
             entry("focus", "Focus", focus_style(), "0 0 %d %d" % (w, h), visible="WhenFocussed"),
@@ -211,7 +188,6 @@ PIXEL_ASSETS = {}
 
 
 def save(im, name):
-    name = tag(name)
     if name not in ASSETS:
         key = (im.mode, im.size, hashlib.sha256(im.tobytes()).digest())
         if key not in PIXEL_ASSETS:
@@ -289,7 +265,7 @@ def pick_panel(key, opts):
     cw = 260 if cols == 1 else min(236, (1240 - 16) // cols - gap)
     pw, ph = cols * (cw + gap) + gap + 12, hdr + rows * (ch + gap) + gap + 10
     list_name = "list_%d_%s" % (len(opts), hashlib.md5("|".join(opts).encode()).hexdigest()[:8])
-    ck = tag(list_name)
+    ck = list_name
     if ck not in PICK_DEFS:
         kids = pick_panel_frame(pw, ph)
         size = 16 if cw >= 200 else 14
@@ -305,7 +281,7 @@ def pick_panel(key, opts):
                      "handleName": "Data", "gestureBehaviour": GESTURE}
             captions.extend(pick_caption(option, f"{list_name}_{i}", x, y, (off, on), size, radio))
             kids.append(entry("opt %d" % i, "Button", radio, f"{x} {y} {cw} {ch}"))
-        caption_type = tag("captions_" + list_name)
+        caption_type = "captions_" + list_name
         CAPTION_DEFS[caption_type] = component(captions, ignore=True)
         kids.append(entry("captions", caption_type, {"version": 1, "handleName": "Data"}, f"0 0 {pw} {ph}"))
         xon = save(A.list_key(56, 34, "X", True, 18), "x_on.png")
@@ -340,7 +316,7 @@ class Page:
             A.caption(self.art, cx, cy - 57 - g // 2, cap, size=20 + g // 10, width=114 + g)
         p = PARAMS.get(key, {})
         bi = "options" not in p and p.get("min", 0) < 0 < p.get("max", 0)     # a -64 .. +63 value: the ring fills from the top centre
-        self.kids.append(entry(key, tag(kname("_red" if red else "_bi" if bi else "", size)), {"version": 1, "handleName": "Data"},
+        self.kids.append(entry(key, kname("_red" if red else "_bi" if bi else "", size), {"version": 1, "handleName": "Data"},
                                "%d %d %d %d" % (cx - size // 2, cy - size // 2, size, size), remap=P(key), focus="Yes"))
         self.kids.append(label("%d %d 112 30" % (cx - 56, cy + 40 + g // 2), key, 29 + g // 8, hexcol(A.VALUE)))
         self.pos[key] = (cx - 57, cy - box[0], cx + 57, cy + box[1])
@@ -458,26 +434,10 @@ def page_main(fn):
     pg.art.paste(base, (0, 0), m)
     d.rounded_rectangle((px0, 6, px0 + pw, BY0 + 30), 14, outline=A.BLUE + (255,), width=3)
     A.band(pg.art, 0, BY0, dx, BY1)
-    if A.THEME == "phoenix":                                                               # the Phoenix's dial ring and its scale
-        rr = DIAL // 2 + 12
-        dx, dy = dx - 3, dy - 4                                                            # the dial's face centre in its frame
-        ring = Image.new("RGBA", pg.art.size, (0, 0, 0, 0))
-        rd = ImageDraw.Draw(ring)
-        rd.ellipse((dx - rr, dy - rr, dx + rr, dy + rr), fill=A.BLUE + (255,))
-        for k in range(61):
-            t = math.radians(135 + 270 * k / 60)
-            r0 = rr - (13 if k % 5 == 0 else 7)
-            rd.line((dx + math.cos(t) * r0, dy + math.sin(t) * r0, dx + math.cos(t) * (rr - 3), dy + math.sin(t) * (rr - 3)),
-                    fill=(222, 170, 170, 255), width=2)
-        ring.putalpha(Image.composite(Image.new("L", ring.size, 0), ring.getchannel("A"), m.point(lambda v: 255 if v else 0)))
-        pg.art.alpha_composite(ring)                                                       # behind the key panel
-        d = ImageDraw.Draw(pg.art)
-        dx, dy = dx + 3, dy + 4
     d.rectangle((px0 + 3, BY0 - 2, px0 + pw - 3, BY0 + 4), fill=A.BLUE + (255,))          # the panel opens into the bar
-    keys = (("all_notes_off", "PANIC"), ("init_sound", "INIT"), ("init_patch", "RELOAD"), ("random_patch", "RANDOM"), ("fav_save", "+ FAV"), ("fav_delete", "- FAV"), ("skin_next", "SKIN"))
+    keys = (("all_notes_off", "PANIC"), ("init_sound", "INIT"), ("init_patch", "RELOAD"), ("random_patch", "RANDOM"), ("fav_save", "+ FAV"), ("fav_delete", "- FAV"))
     for i, (k, cap) in enumerate(keys):
-        if k != "skin_next" or len(THEMES) > 1:
-            pg.key(k, px0 + 20 + KP // 2 + i * KP, 72, cap, w=KP)
+        pg.key(k, px0 + 20 + KP // 2 + i * KP, 72, cap, w=KP)
     xd = px0 + 20 + 7 * KP + 15                                                            # a thin rule, then the output pair
     d.line((xd, 22, xd, BY0 - 12), fill=A.BLUE_LT + (255,), width=2)
     pg.knob("AmpVolume", xd + 15 + KQ // 2, 78, "Volume", box=(64, 70))
@@ -496,7 +456,7 @@ def page_main(fn):
     pg.kids.append(label("%d %d %d 34" % (x0 + 12, y0 + 34, x1 - x0 - 24), "lcd2", 34, hexcol(A.LCD_INK), "left verticallyCentred", "Bold"))
     display_row(pg, x0, r1 + 1, r2, [(570, "bank_name", "bank_prev", "bank_next"), (x1, "preset_name", "preset_prev", "preset_next")], 27, aw=32)
     display_row(pg, x0, r2 + 1, r3, [(670, "loading_status", None, None), (x1, "engine_stats", None, None)], 22)
-    pg.kids.append(entry("preset dial", tag("vdial"), {"version": 1, "handleName": "Data"}, "%d %d %d %d" % (dx - DIAL // 2, dy - DIAL // 2, DIAL, DIAL),
+    pg.kids.append(entry("preset dial", "vdial", {"version": 1, "handleName": "Data"}, "%d %d %d %d" % (dx - DIAL // 2, dy - DIAL // 2, DIAL, DIAL),
                          remap=P("preset"), focus="Yes"))
     # the perf knobs under the bar, big, joined to it by blue lines with pointer tabs over each knob
     ky = 528
@@ -1082,7 +1042,7 @@ def page_art(pg, base):
         for i, (x0, y0, x1, y1) in enumerate(regions):
             part = save(art.crop((x0, y0, x1, y1)), f"{name}_{i}.png")
             layers.append(image("art", f"{x0} {y0} {x1 - x0} {y1 - y0}", part))
-    return {"key": tag(name), "value": component(layers, ignore=True)}
+    return {"key": name, "value": component(layers, ignore=True)}
 
 
 def split_animation(strip, size, count, filename, body_name, name):
@@ -1116,21 +1076,19 @@ def animation_layer(strip, count, filename, name, bounds):
                  "image": save(strip, filename), "numFrames": count, "handleName": "Data"}, bounds)
 
 
-def build_pass():
-    """one theme's pages: art, widgets, Q-Link blocks"""
-    A.set_theme(THEME)
+def build_pages():
     for size in KNOB_SIZES:
         for kind in ("", "_red", "_bi"):
             strip = A.knob_strip(size, frames=KNOB_FRAMES, red=kind == "_red", bipolar=kind == "_bi")
             filename = knob_strip_name(kind, size)
             layers = split_animation(strip, size, KNOB_FRAMES, filename, filename[:-4] + "_body.png",
-                                     "knob") if COMPACT_KNOBS else []
+                                     "knob")
             if layers:
-                KNOB_ART[tag(filename)] = layers
+                KNOB_ART[filename] = layers
             else:
                 save(strip, filename)
     dial = A.dial_strip(DIAL, frames=DIAL_FRAMES)
-    DIAL_ART[THEME] = split_animation(dial, DIAL, DIAL_FRAMES, DIAL_STRIP, "dial_body.png", "dial") or [
+    dial_art = split_animation(dial, DIAL, DIAL_FRAMES, DIAL_STRIP, "dial_body.png", "dial") or [
         animation_layer(dial, DIAL_FRAMES, DIAL_STRIP, "dial", f"0 0 {DIAL} {DIAL}")]
     pages, arts, tabs, art_defs = [], {}, [], []
     base = A.panel().convert("RGB")
@@ -1141,33 +1099,15 @@ def build_pass():
         art_defs.append(art)
         pages.append(pg)
         tabs += pg.tabs(arts[name])
-    return pages, arts, tabs, art_defs
+    return pages, arts, tabs, art_defs, dial_art
 
 
 def main():
-    global THEME
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
     os.makedirs(OUT)
-    THEME = THEMES[0]
     save(Image.new("RGBA", (8, 8), (0, 0, 0, 0)), CLEAR)
-    passes = []
-    for THEME in THEMES:
-        passes.append(build_pass())
-    THEME = THEMES[0]
-    pages, arts, tabs, _ = passes[0]
-    if len(THEMES) > 1:   # one TUI.json: each pass's entries shown only while skin == its index (Xenia's skin switch)
-        skin = PI("skin")
-        for ti, t in enumerate(tabs):
-            merged = []
-            for which, (_, _, ptabs, _) in enumerate(passes):
-                for e in ptabs[ti]["componentDefinition"]["componentsData"]:
-                    b = dict(e["bounds"])
-                    b["version"] = 2
-                    b["additionalInvalidatingHandles"] = [*b.get("additionalInvalidatingHandles", []),
-                                                          "IndexedEnabling/%d/%d/Parameter %d" % (which, len(THEMES), skin)]
-                    merged.append(dict(e, bounds=b))
-            t["componentDefinition"]["componentsData"] = merged
+    pages, arts, tabs, art_defs, dial_art = build_pages()
     for pg in pages:   # the Q-Link frames of one sub-tab must not overlap (the MPC draws them all)
         for sub, blocks in enumerate(pg.subs):
             rs = [r for _, r in blocks]
@@ -1181,10 +1121,9 @@ def main():
     if missing:
         print("controls on no Q-Link:", ", ".join(missing))
     repl = [{"key": P(k), "value": PARAMS[k]["options"]} for k in POPUPS]
-    defs = definitions() + [{"key": k, "value": v[2]} for k, v in PICK_DEFS.items()]
+    defs = definitions(dial_art) + [{"key": k, "value": v[2]} for k, v in PICK_DEFS.items()]
     defs.extend({"key": k, "value": v} for k, v in CAPTION_DEFS.items())
-    for _, _, _, art_defs in passes:
-        defs.extend(art_defs)
+    defs.extend(art_defs)
     tui = {"pageData": {"version": 1, "componentDefinitions": {"version": 2, "importFiles": [], "localComponentDefinitions": defs},
                         "replacementStrings": repl, "info": {"version": 1, "type": "CompleteDescription"}, "tabs": tabs}}
     with open(os.path.join(OUT, "TUI.json"), "w", encoding="utf-8", newline="\n") as f:
@@ -1201,10 +1140,7 @@ def main():
         preview([pg for pg in pages if pg.name == "FILTERS"], arts, dd, open_list=POPUPS.index("F1ModSource") + 1)
         preview([pg for pg in pages if pg.name == "MOD FAST"], arts, dd, open_list=POPUPS.index("Slot1FDestination") + 1)
         preview([pg for pg in pages if pg.name == "MAIN"], arts, dd, keyboard=True)
-        for t, (tpages, tarts, _, _) in zip(THEMES[1:], passes[1:]):     # the other themes: every page, suffixed
-            preview(tpages, tarts, dd, suffix="_" + t)
-            preview([pg for pg in tpages if pg.name == "MAIN"], tarts, dd, keyboard=True, suffix="_" + t)
-    print("wrote", OUT, "-", len(tabs), "tabs,", len(os.listdir(OUT)), "files,", len(PICK_DEFS), "pick-lists,", len(THEMES), "theme(s)")
+    print("wrote", OUT, "-", len(tabs), "tabs,", len(os.listdir(OUT)), "files,", len(PICK_DEFS), "pick-lists,")
 
 
 if __name__ == "__main__":

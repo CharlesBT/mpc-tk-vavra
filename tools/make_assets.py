@@ -46,16 +46,6 @@ for i in range(101):
     film.paste(strip.crop((x0, y0, x0 + fw, y0 + fw)).resize((104, 104), Image.LANCZOS), (0, i * 104))
 film.save(os.path.join(IMG, "knob_mq.png"))
 
-# the front-panel skin's black hardware encoder (72 frames in a 16 x 5 grid)
-fp = Image.open(os.path.join(ROOT, "skin", "mqFrontPanel", "encoder_page0.png")).convert("RGBA")
-m = 72
-film = Image.new("RGBA", (104, 104 * 101))
-for i in range(101):
-    f = i * (m - 1) // 100
-    x0, y0 = (f % 16) * 128, (f // 16) * 128
-    film.paste(fp.crop((x0, y0, x0 + 128, y0 + 128)).resize((104, 104), Image.LANCZOS), (0, i * 104))
-film.save(os.path.join(IMG, "knob_fp.png"))
-
 tile = bg.resize((270, 110), Image.LANCZOS)
 s = min(250 / logo.width, 100 / logo.height)
 l = logo.resize((int(logo.width * s), int(logo.height * s)), Image.LANCZOS)

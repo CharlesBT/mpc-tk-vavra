@@ -6,6 +6,12 @@
 
 - Update to Gearmulator 2.2.30 and carry forward the MPC DSP ring configuration and firmware MIDI drain used by accelerated bounce. [Local migration checks](docs/tests/2026-12-06-gearmulator-2.2.30.md)
 
+- Keep the yellow microQ skin and remove the SKIN command, Dark Blue, Phoenix and their resources. Reserve the retired parameter slots. [Single-skin checks](docs/tests/2026-12-06-tk-single-skin.md)
+
+### MPC installation folder
+
+- Use TK - VST - VAVRA for the SDK package. The MPC browser displays VAVRA by TK. The VST identifier stays the same.
+
 ### Plugin name
 
 - Set the MPC browser name to `0-TK-VAVRA` in the `mpc-tk-vavra` copy. [Name and package metadata checks](docs/tests/2026-12-06-tk-plugin-name.md)

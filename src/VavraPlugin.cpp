@@ -21,7 +21,6 @@
 //   * +FAV opens the naming keyboard (Profit-5's): the engine takes the sound as it is now ("fav_begin"), the keyboard shows its name to
 //     edit (kb_open = 1, the skin shows it; fav_name is the typed text), SAVE stores it under that name ("fav_save_as"), CANCEL closes.
 //     The MPC can report one tap on a drawn key as two presses: a key's repeat within 250 ms is ignored.
-//   * skin (kLocal): the skin switch, one setting for the whole MPC in <plugin folder>/vavra-skin.txt; a project load leaves it alone
 //     (the worker puts the global value back) and other instances re-read the file about once a second.
 //   * ui_open (kUi): which drawn pick-list the skin shows; the reserved slots (kReserved) hold the 1.x popup flags' indices.
 // Parameter 0 is BANK. The host nudges parameter 0 on every prepare: a change applies only after it has held for ~40 ms.
@@ -71,12 +70,12 @@ __attribute__((destructor)) static void finalizeDso() {
 #include <vector>
 
 #ifdef VAVRA_BETA
-#define VAVRA_NAME "0-TK-VAVRA 2 Beta"
+#define VAVRA_NAME "VAVRA 2 Beta"
 #define VAVRA_UID 'V', 'a', 'v', 'B'
 #endif
 
 #ifndef VAVRA_NAME
-#define VAVRA_NAME "0-TK-VAVRA"
+#define VAVRA_NAME "VAVRA"
 #endif
 #ifndef VAVRA_UID
 #define VAVRA_UID 'V', 'a', 'v', 'Q'
@@ -96,7 +95,7 @@ mpc::PluginInfo makeInfo()
 {
     mpc::PluginInfo i;
     i.name = VAVRA_NAME;
-    i.vendor = "sd88me";
+    i.vendor = "TK";
     i.uniqueId = VAVRA_FOURCC(VAVRA_UID);
     i.version = VAVRA_VERSION;
     i.isInstrument = true;
@@ -159,9 +158,6 @@ public:
         inst_ = eng_->create(dataDir_.c_str());
         for (int i = 0; i < kFavSlots; ++i) addProgram("--", {});
         nameFavs();
-        skinFile_ = folder + "/vavra-skin.txt";
-        skin_.store(readSkin());
-        store(kSkin, (float)skin_.load());
         worker_ = std::thread(&VavraPlugin::workerMain, this);
     }
 
@@ -259,13 +255,6 @@ public:
                 padFavourites_.setBank(static_cast<int>(std::lround(std::clamp(plain, 0.0f, 4.0f))));
             return;
         }
-        if (index == kSkin)                      // global, not part of a project: a project load leaves it alone (the worker re-asserts it)
-        {
-            const int v = std::max(0, std::min(kSkinCount - 1, (int)std::lround(plain)));
-            std::lock_guard<std::mutex> g(skinMu_);
-            if (!loading_.load() && v != skin_.load()) { skin_.store(v); skinDirty_.store(true); }
-            return;
-        }
         const PSpec& s = g_pspecs[index];
         if (s.flags & (kUi | kReserved)) return;
         if (index == kFavSave || (s.flags & kLocal)) { if (!loading_.load()) localChanged(index, plain); return; }
@@ -346,7 +335,6 @@ public:
         const PSpec& s = g_pspecs[index];
         char buf[128];
         if (index == kFavName) { std::lock_guard<std::mutex> g(kbMu_); out = kbName_ + "_"; return true; }
-        if (index == kSkin) { static const char* n[] = {"microQ", "Dark Blue", "Phoenix"}; out = n[std::max(0, std::min(2, (int)std::lround(plain)))]; return true; }
         if (s.flags & kText) { out = engineGet(s.key, buf, sizeof buf) ? buf : ""; return true; }   // readouts and tile names
         if (s.flags & (kMomentary | kUi | kReserved)) { out = ""; return true; }
         return false;
@@ -682,20 +670,6 @@ private:
             pushValue(kFavName, (float)counter_);
             wantDisplay_ = true;
         }
-        {
-            std::lock_guard<std::mutex> g(skinMu_);
-            if (skinDirty_.exchange(false))
-            {
-                writeSkin(skin_.load());
-                nextSkinRead_ = now + 1000;
-            }
-            else if (now >= nextSkinRead_)
-            {
-                skin_.store(readSkin()); // Another instance may have changed the global skin.
-                nextSkinRead_ = now + 1000;
-            }
-        }
-        if (std::lround(get(kSkin)) != skin_.load()) pushValue(kSkin, (float)skin_.load());
         if (notifyUi_.exchange(false)) { t_pushing = kUiParam; notifyHostParameterChanged(kUiParam); t_pushing = -1; }
         if (resync_.exchange(false))
         {
@@ -772,20 +746,13 @@ private:
     // ---- the naming keyboard (+FAV) ---------------------------------------------------------------------------------------------
     void localChanged(int index, float plain)
     {
-        if (!(g_pspecs[index].flags & kMomentary)) return;   // kb_open / fav_name / skin: set by the plugin only
+        if (!(g_pspecs[index].flags & kMomentary)) return;   // kb_open / fav_name: set by the plugin only
         if (plain < 0.5f) { held_[index].store(false); return; }
         if (held_[index].exchange(true)) return;
         release_[index].store(true);   // a momentary: back to 0 on the next worker pass
         const long long now = nowMs();
         if (now - lastFire_[(size_t)index] < 250) return;   // the second report of one tap
         lastFire_[(size_t)index] = now;
-        if (index == kSkinNext)   // SKIN: the next skin round (the worker writes the file and tells the host)
-        {
-            std::lock_guard<std::mutex> g(skinMu_);
-            skin_.store((skin_.load() + 1) % kSkinCount);
-            skinDirty_.store(true);
-            return;
-        }
         if (index == kFavSave)   // open the keyboard on the sound's name; the engine takes the sound now
         {
             if (!engineReady()) return;
@@ -844,25 +811,6 @@ private:
         engineSet("fav_save_as", name.c_str());   // the favourite count changes: the worker renames the PRESET menu's entries
     }
 
-    // ---- skin switch (kLocal, global): "microq", "alt" (dark blue) or "phoenix" in <plugin folder>/vavra-skin.txt --------------
-    static const char* skinWord(int v) { static const char* w[] = {"microq", "alt", "phoenix"}; return w[v >= 0 && v < kSkinCount ? v : 0]; }
-    int readSkin() const
-    {
-        std::ifstream f(skinFile_);
-        std::string w;
-        if (f >> w)
-            for (int i = 0; i < kSkinCount; ++i)
-                if (w == skinWord(i)) return i;
-        return 0;
-    }
-
-    void writeSkin(int v) const   // worker thread (.tmp + rename)
-    {
-        const std::string tmp = skinFile_ + ".tmp";
-        { std::ofstream f(tmp, std::ios::trunc); if (!f) return; f << skinWord(v) << "\n"; }
-        std::rename(tmp.c_str(), skinFile_.c_str());
-    }
-
 public:
 #ifdef VAVRA_TEST
     void dbgTick() { tickOnce(true); }
@@ -904,10 +852,6 @@ private:
     bool kbShift_ = false;
     std::atomic<bool> kbOpen_{false}, kbDirty_{false};
     std::vector<long long> lastFire_ = std::vector<long long>((size_t)kNumParams, 0);
-    std::string skinFile_;
-    std::atomic<int> skin_{0};
-    std::atomic<bool> skinDirty_{false};
-    std::mutex skinMu_;
     MpcBounce bounce_;
     bool offline_ = false, bounceReady_ = false;
     const bool traceBounce_ = std::getenv("VAVRA_BOUNCE_TRACE") != nullptr;
@@ -921,7 +865,7 @@ private:
     float pcm_[kChunk * 2] = {0};   // float from the engine: a loud sound passes full scale instead of clipping
     uint32_t lastRev_ = 0;
     int counter_ = 0;
-    long long nextSkinRead_ = 0, nextTextRead_ = 0;
+    long long nextTextRead_ = 0;
     bool wantDisplay_ = false;
     long long lastDisplay_ = 0;
 };

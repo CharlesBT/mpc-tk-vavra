@@ -814,8 +814,8 @@ static const PSpec g_pspecs[] = {
     {"kb_shift", "Key Shift", 0.0f, 1.0f, 0.0f, 4609, nullptr, 0, -1, 0.0f},
     {"kb_cancel", "Key Cancel", 0.0f, 1.0f, 0.0f, 4609, nullptr, 0, -1, 0.0f},
     {"kb_save", "Key Save", 0.0f, 1.0f, 0.0f, 4609, nullptr, 0, -1, 0.0f},
-    {"skin", "Skin", 0.0f, 2.0f, 0.0f, 4608, nullptr, 0, -1, 0.0f},
-    {"skin_next", "Next Skin", 0.0f, 1.0f, 0.0f, 4609, nullptr, 0, -1, 0.0f},
+    {"skin", "Reserved", 0.0f, 1.0f, 0.0f, 544, nullptr, 0, -1, 0.0f},
+    {"skin_next", "Reserved", 0.0f, 1.0f, 0.0f, 544, nullptr, 0, -1, 0.0f},
     {"init_sound", "INIT", 0.0f, 1.0f, 0.0f, 513, nullptr, 0, -1, 0.0f},
     {"pad_fav_bank", "Pad Favourites", 0.0f, 4.0f, 0.0f, 4608, nullptr, 0, -1, 0.0f},
 };
@@ -831,6 +831,3 @@ static const int kFavSave = 419;            // +FAV (0.1.0's fav_save): opens th
 static const int kFavName = 584, kKbOpen = 585, kKbFirst = 586, kKbCount = 42;
 static const char kKbChars[] = "1234567890QWERTYUIOPASDFGHJKLZXCVBNM-";   // the character keys from kKbFirst, then space, delete, shift, cancel, save
 static const int kFavNameMax = 20;
-static const int kSkin = 628;               // the skin switch (kLocal, global)
-static const int kSkinNext = 629;           // SKIN: the next skin
-static const int kSkinCount = 3;

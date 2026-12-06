@@ -1,13 +1,15 @@
-# 0-TK-VAVRA for Akai MPC
+# VAVRA for Akai MPC
 
-Repository: `mpc-tk-vavra`. Choose **0-TK-VAVRA** in the MPC plugin browser after installing the matching package.
+Repository: `mpc-tk-vavra`. Choose **VAVRA** in the MPC plugin browser after installing the matching package.
+
+To upgrade a manual SDK installation from sd88me - VST - 0-TK-VAVRA, back up that folder outside VST2 Plugins, install TK - VST - VAVRA, and copy your user data to the corresponding location in the new folder before restarting MPC.
 
 A Waldorf microQ emulation that runs as a plugin instrument on **64-bit Akai MPC standalones** (MPC Live III and other Gen2 MPCs),
 with a full touchscreen editor and Q-Link control.
 
 It runs the microQ's original firmware on [gearmulator](https://github.com/dsp56300/gearmulator)'s emulation of the synth's chips (its 68k
 controller and DSP56362 voice DSP). "Vavra" is gearmulator's name for its microQ plugin. Version 1.0 has a native MPC screen in the look of the
-microQ's front panel, in three skins.
+microQ's yellow front panel.
 
 ![MAIN page](docs/screenshots/main.png)
 
@@ -18,8 +20,7 @@ microQ's front panel, in three skins.
   or the Forum sets) as extra banks, 100 sounds each.
 - **MAIN like the microQ's front:** the keys in a panel over the green LCD (bank and sound with step arrows, status and DSP load), the red data
   dial that steps through the sounds, and eight big performance knobs (filter 1 and amp / modulation) with Volume and Output Gain.
-- **Three skins:** the yellow **microQ**, the **Dark Blue** microQ and the **Phoenix Edition** (charcoal and maroon, blue LCD). The SKIN key
-  steps through them; the choice applies to every Vavra on the MPC and stays until you change it.
+- **Yellow microQ skin** with direct access to the panel controls and preset browser.
 - **RANDOM:** a random sound from every loaded bank (MAIN and BANKS).
 - **Named favourites in the MPC PRESET menu:** **+FAV** opens an on-screen keyboard with the sound's name; edit it and SAVE. Pick favourites from
   MPC's own preset list; **-FAV** removes the one that is picked. Up to 64, kept across projects.
@@ -35,7 +36,6 @@ microQ's front panel, in three skins.
 - **Saved with your project:** the current sound and every edit come back when the project is reopened. Projects saved with 0.1.0 still load.
 - **Light on CPU:** about 45-50% of one core on an MPC Live III, on the fast cores.
 
-![The three skins](docs/screenshots/skins.png)
 
 ![BANKS page](docs/screenshots/banks.png)
 
@@ -49,14 +49,14 @@ There are two plugin formats. Use one of them, not both: they are the same plugi
 
 | Plugin format | Zip | How it is installed | Plugin folder |
 |---|---|---|---|
-| **SDK format** (MPC OS 3.10.1 or later) | `0-TK-VAVRA-<version>-mpc-sdk.zip` | By hand: unzip it, copy the folder `sd88me - VST - 0-TK-VAVRA` into `VST2 Plugins` at the root of a drive the MPC can see, turn on **Preferences > Enhancements (Beta) > Enable Enhancements** and **External Plugin Support**, and restart the MPC | `VST2 Plugins/sd88me - VST - 0-TK-VAVRA/` on that drive |
-| **OpenMPC package** | `0-TK-VAVRA-<version>-mpc-aarch64.zip` | With the **OpenMPC Plugin Manager**, or over SSH with the zip's `install.sh` and root access. Let the installer select the folder on MPC OS 3.10.1 or later. See the zip's `INSTALL.md` for explicit target options. | `sd88me - VST - 0-TK-VAVRA/` under the folder selected by the installer, usually `VST2 Plugins` on current firmware |
+| **SDK format** (MPC OS 3.10.1 or later) | `0-TK-VAVRA-<version>-mpc-sdk.zip` | By hand: unzip it, copy the folder `TK - VST - VAVRA` into `VST2 Plugins` at the root of a drive the MPC can see, turn on **Preferences > Enhancements (Beta) > Enable Enhancements** and **External Plugin Support**, and restart the MPC | `VST2 Plugins/TK - VST - VAVRA/` on that drive |
+| **OpenMPC package** | `0-TK-VAVRA-<version>-mpc-aarch64.zip` | With the **OpenMPC Plugin Manager**, or over SSH with the zip's `install.sh` and root access. Let the installer select the folder on MPC OS 3.10.1 or later. See the zip's `INSTALL.md` for explicit target options. | `TK - VST - VAVRA/` under the folder selected by the installer, usually `VST2 Plugins` on current firmware |
 
 Build the TK archives locally with `./release.sh`.
 
 ### Adding your ROM
 Your ROM goes in the plugin folder's `vavra/roms/` (the zip already has the folder), for example
-`VST2 Plugins/sd88me - VST - 0-TK-VAVRA/vavra/roms/`. Sound sets go in `vavra/banks/` (optional).
+`VST2 Plugins/TK - VST - VAVRA/vavra/roms/`. Sound sets go in `vavra/banks/` (optional).
 
 | Plugin format | How to add your ROM |
 |---|---|
@@ -65,7 +65,10 @@ Your ROM goes in the plugin folder's `vavra/roms/` (the zip already has the fold
 | OpenMPC package, with `install.sh` | By hand: with `scp`, over USB, or with the MPC's file browser. |
 
 ### Upgrading
-- **SDK format:** copy the new folder over the old one (merge it, don't delete the old folder first) so your ROM and your sound sets and favourites stay.
+
+For a manual SDK upgrade, back up the installed folder outside `VST2 Plugins`. Replace the old `Plugin Skins` directory with the one from the new package so retired artwork is removed. Remove the obsolete skin preference file from the active installation.
+
+- **SDK format:** merge the new package into the backed-up installation to keep your ROM, sound sets and favourites.
 - **OpenMPC package:** the OpenMPC Plugin Manager and `install.sh` upgrade in place and keep your ROM and your sound sets and favourites.
 
 The firmware boots in about 2 seconds. **The first time**, Vavra then reads the names and data of the 300 ROM sounds in the background, which
@@ -75,14 +78,13 @@ takes about a minute (the status line shows "reading sound names"); they are kep
 
 Your favourites and your own files are kept in the plugin folder on the MPC, not in your projects (a project keeps only the sound its
 track uses). Back them up before you update the plugin or MPC OS, reset the device, or move to another MPC. These are the files to keep,
-inside the plugin folder `sd88me - VST - 0-TK-VAVRA`:
+inside the plugin folder `TK - VST - VAVRA`:
 
 | File or folder | What it holds |
 |---|---|
 | `vavra/favourites.dat` | your favourites (+FAV) |
 | `vavra/banks/` | your sound sets |
 | `vavra/roms/` | your ROM |
-| `vavra-skin.txt` | your skin choice |
 
 Your ROMs are yours to keep with your backup, but don't share them.
 
@@ -91,7 +93,7 @@ It is in `VST2 Plugins` on one of the MPC's drives, or in a Synths folder (`/sdc
 depending on how Vavra was installed. Over SSH (root access), this prints its path:
 
 ```bash
-ssh root@<device-ip> 'find /sdcard /nvme /media -maxdepth 3 -type d -name "sd88me - VST - 0-TK-VAVRA" 2>/dev/null'
+ssh root@<device-ip> 'find /sdcard /nvme /media -maxdepth 3 -type d -name "TK - VST - VAVRA" 2>/dev/null'
 ```
 
 ### Backing up
@@ -100,7 +102,7 @@ ssh root@<device-ip> 'find /sdcard /nvme /media -maxdepth 3 -type d -name "sd88m
   plugin folder (the path above without its last part) in place of `<parent folder>`:
 
   ```bash
-  ssh root@<device-ip> 'cd "<parent folder>" && tar cf - "sd88me - VST - 0-TK-VAVRA"' > vavra-backup.tar
+  ssh root@<device-ip> 'cd "<parent folder>" && tar cf - "TK - VST - VAVRA"' > vavra-backup.tar
   ```
 
 ### Restoring
@@ -113,7 +115,7 @@ old folder over the new one: that would put the old version of the plugin back t
 
   ```bash
   mkdir vavra-backup && tar xf vavra-backup.tar -C vavra-backup
-  tar cf - -C "vavra-backup/sd88me - VST - 0-TK-VAVRA" "vavra/favourites.dat" "vavra/banks" "vavra/roms" "vavra-skin.txt" | ssh root@<device-ip> 'cd "<plugin folder>" && tar xf -'
+  tar cf - -C "vavra-backup/TK - VST - VAVRA" "vavra/favourites.dat" "vavra/banks" "vavra/roms" | ssh root@<device-ip> 'cd "<plugin folder>" && tar xf -'
   ```
 
 Then remove Vavra from its tracks and add it again (or reopen the project), so it reads the restored files.
@@ -134,47 +136,13 @@ of [mpc-vst-plugins](https://github.com/sd88me/mpc-vst-plugins) for `wrapper/eng
 (default `~/mpc-vst-plugins`). Set `MPC_SDK` to try another SDK checkout or `MPC_TOOLCHAIN` to an absolute path to a local AArch64 Linux CMake
 toolchain to build with CMake and Ninja directly.
 ```
-./build.sh                     # build/sdk/"sd88me - VST - 0-TK-VAVRA"
+./build.sh                     # build/sdk/"TK - VST - VAVRA"
 ./build.sh test                # Linux host tests (ASan/UBSan and host_sim); set VAVRA_ROMS or use ./data/roms
 ./build.sh beta                # "Vavra 2 Beta" (VavB), for side-by-side testing
 ./release.sh                   # both installation formats in dist/ and their SHA256SUMS
 SKIP_BUILD=1 ./release.sh      # package an existing validated SDK build
 python3 tools/make_tui.py --preview   # the skins, and drawings of every page in docs/skin-preview/
 ```
-
-The standard package keeps all three themes. To package a single theme with the same instrument ID, use the same
-`VAVRA_THEMES` value for the build and packaging commands. The package replaces the standard Vavra installation.
-
-```sh
-VAVRA_THEMES=microq ./build.sh all
-VAVRA_THEMES=microq tools/package_310.sh 1.2.0
-# dist/0-TK-VAVRA-1.2.0-VST2-Plugins-microq.zip
-```
-
-`alt` and `phoenix` are also available as single themes. In these packages the SKIN key is hidden. The standard skin uses 101
-knob frames and 64 data-dial frames. Set `VAVRA_SKIN_OUT` to use a separate output directory for skin comparisons.
-
-To keep all three themes with lighter animations, build and package with `VAVRA_SKIN_ANIMATION=reduced`.
-The reduced skin keeps 51 knob frames and 22 data-dial frames, with the same control values and Q-Link assignments.
-It uses a separate build directory and ZIP name. Both skin variants use the standard instrument ID, so install one at a time.
-
-```sh
-VAVRA_SKIN_ANIMATION=reduced ./build.sh all
-VAVRA_SKIN_ANIMATION=reduced tools/package_310.sh 1.2.0
-# dist/0-TK-VAVRA-1.2.0-VST2-Plugins-reduced-animation.zip
-```
-
-```sh
-python3 tests/skin_graphics_test.py "/path/to/original/Plugin Skins" "/path/to/optimized/Plugin Skins"
-```
-
-The check compares backgrounds, menu frames, button states, retained animation frames and Q-Links. It also checks asset
-deduplication and reports decoded image size. Pass `--theme microq` for the one-theme package.
-To compare a full and reduced skin generated from the same source, pass `--animation-only --knob-frames 51 --dial-frames 22`.
-
-The skin splits a knob into a static body and a cropped 101-frame animation when the split
-saves decoded pixels. Set `VAVRA_COMPACT_KNOBS=0` to generate the full-frame knob layout for comparisons.
-Use `VAVRA_THEMES=microq` to generate the single-theme skin.
 
 ### Engine performance comparisons
 
@@ -200,7 +168,7 @@ from version 0.1.0, and the original parameter indices are defined in `params.lo
 
 `src/dsp/vavra_engine.cpp` drives gearmulator's microQ on a thread of MPC's own process. `src/VavraPlugin.cpp` is the plugin: the parameter table
 (`tools/gen_sdk_params.py` from `params.lock`, whose order is frozen and only ever appended to), the saved state, favourites, the naming keyboard
-and the skin switch. `tools/make_tui.py` and `tools/vavra_art.py` draw every page in all three skins into one `TUI.json`.
+and the native microQ skin. `tools/make_tui.py` draws each page into one `TUI.json`.
 
 ## Credits
 Vavra for MPC is built on other people's work. See [CREDITS.md](CREDITS.md) for the details.

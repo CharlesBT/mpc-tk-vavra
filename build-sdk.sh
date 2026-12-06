@@ -6,10 +6,10 @@ SDK="$(cd -- "${MPC_SDK:-$PWD/vendor/mpc-plugin-builder-sdk}" && pwd)"
 export MPC_VST="$(cd -- "${MPC_VST:-$HOME/mpc-vst-plugins}" && pwd)"
 export MPC_SDK="$SDK"
 IMAGE=xenia-a64-builder
-NAME=0-TK-VAVRA; UID_=VavQ; SLUG=vavra; BETA=OFF; BUILD=build/a64-sdk
+NAME=VAVRA; UID_=VavQ; SLUG=vavra; BETA=OFF; BUILD=build/a64-sdk
 case "${1:-all}" in
   all|test) ;;
-  beta) NAME="0-TK-VAVRA 2 Beta"; UID_=VavB; SLUG=vavra2beta; BETA=ON; BUILD=build/a64-sdk-beta ;;
+  beta) NAME="VAVRA 2 Beta"; UID_=VavB; SLUG=vavra2beta; BETA=ON; BUILD=build/a64-sdk-beta ;;
   *) echo "usage: $0 [all|test|beta]" >&2; exit 1 ;;
 esac
 VERSION="${2:-$(python3 -c 'import json; print(json.load(open("plugin.json"))["version"])')}"
@@ -64,17 +64,8 @@ json.dump(obj, sys.stdout, indent=2)' > "$NATIVE/params.json"
   exit
 fi
 
-case "${VAVRA_THEMES:-microq,alt,phoenix}" in
-  microq,alt,phoenix) SDK_OUT=build/sdk ;;
-  microq|alt|phoenix) SDK_OUT="build/sdk-$VAVRA_THEMES" ;;
-  *) echo "VAVRA_THEMES must name one of microq, alt, phoenix, or all three in that order" >&2; exit 1 ;;
-esac
-case "${VAVRA_SKIN_ANIMATION:-full}" in
-  full) ;;
-  reduced) SDK_OUT="$SDK_OUT-reduced-animation" ;;
-  *) echo "VAVRA_SKIN_ANIMATION must be full or reduced" >&2; exit 1 ;;
-esac
-FOLDER="$SDK_OUT/sd88me - VST - $NAME"
+SDK_OUT=build/sdk
+FOLDER="$SDK_OUT/TK - VST - $NAME"
 if [ -n "${MPC_TOOLCHAIN:-}" ]; then
   BUILD="build/local-$(basename "$BUILD")"
   cmake -S . -B "$BUILD" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$MPC_TOOLCHAIN" \

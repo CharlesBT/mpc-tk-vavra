@@ -136,7 +136,6 @@ int main(int argc, char** argv)
     const char* pf = std::getenv("MPC_PLUGIN_FOLDER");
     const std::string favFile = std::string(pf ? pf : ".") + "/vavra/favourites.dat";
     std::remove(favFile.c_str());
-    std::remove((std::string(pf ? pf : ".") + "/vavra-skin.txt").c_str());
 
     std::printf("== identity\n");
     AEffect* a = open("A");
@@ -428,23 +427,16 @@ int main(int argc, char** argv)
     a->setParameter(a, GAIN, norm(GAIN, 300));
     settle(a, 60);
     const std::string nameA = eng(a, "preset_name");
-    const int SKIN = idx("skin");
-    auto readFile = [](const std::string& path) { std::string t; if (FILE* f = std::fopen(path.c_str(), "r")) { int c; while ((c = std::fgetc(f)) != EOF) t += (char)c; std::fclose(f); } return t; };
-    const std::string skinFile = std::string(pf ? pf : ".") + "/vavra-skin.txt";
-    CHECK(std::lround(plainOf(a, SKIN)) == 0 && disp(a, SKIN) == "microQ", "skin: microQ without a setting file (\"%s\")", disp(a, SKIN).c_str());
-    a->setParameter(a, SKIN, 1.0f);
-    settle(a, 10);
-    CHECK(readFile(skinFile) == "phoenix\n" && disp(a, SKIN) == "Phoenix", "skin: Phoenix is written to vavra-skin.txt (%s)", disp(a, SKIN).c_str());
-    key(a, idx("skin_next"));
-    settle(a, 10);
-    CHECK(std::lround(plainOf(a, SKIN)) == 0 && readFile(skinFile) == "microq\n", "SKIN: Phoenix -> microQ (round)");
-    key(a, idx("skin_next"));
-    settle(a, 10);
-    CHECK(std::lround(plainOf(a, SKIN)) == 1 && readFile(skinFile) == "alt\n" && disp(a, SKIN) == "Dark Blue", "SKIN: microQ -> Dark Blue");
-    const std::vector<uint8_t> ca = chunk(a);   // saved with the skin on Dark Blue: a project must not carry it
-    a->setParameter(a, SKIN, 0.0f);
-    settle(a, 10);
-    CHECK(readFile(skinFile) == "microq\n", "skin: back to microQ in the file");
+    for (const char* retired : {"skin", "skin_next"})
+    {
+        const int slot = idx(retired);
+        CHECK(slot >= 0, "retired control %s keeps its published index", retired);
+        if (slot < 0) continue;
+        a->setParameter(a, slot, 1.0f);
+        CHECK(!a->dispatcher(a, effCanBeAutomated, slot, 0, nullptr, 0) && disp(a, slot).empty(),
+              "retired control %s is hidden from automation and has no display value", retired);
+    }
+    const std::vector<uint8_t> ca = chunk(a);
     CHECK(ca.size() > 800 && !std::memcmp(ca.data(), "MPCP", 4), "A saves an MPC chunk (%zu bytes)", ca.size());
     AEffect* b = open("B");
     CHECK(waitReady(b), "B ready");
@@ -455,14 +447,6 @@ int main(int argc, char** argv)
           "B: A/%d, F1 CUTOFF %d (the edit survives), GAIN %d", engi(b, "preset"), engi(b, "F1Cutoff"), engi(b, "gain"));
     CHECK(eng(b, "preset_name") == nameA && std::lround(plainOf(b, CUT)) == 77 && std::lround(plainOf(b, GAIN)) == 300,
           "B: \"%s\", host F1 CUTOFF %.0f, GAIN %.0f", eng(b, "preset_name").c_str(), plainOf(b, CUT), plainOf(b, GAIN));
-    settle(b, 10);
-    CHECK(std::lround(plainOf(b, SKIN)) == 0 && readFile(skinFile) == "microq\n", "skin: a project saved on Dark Blue leaves the global microQ alone");
-    b->setParameter(b, SKIN, 0.5f);
-    settle(b, 10);
-    run(a, 500);                                   // ~1.5 s: A's worker re-reads the file about once a second
-    vavra_dbg_tick(a);
-    CHECK(std::lround(plainOf(a, SKIN)) == 1, "skin: B switches to Dark Blue, A follows");
-    b->setParameter(b, SKIN, 0.0f);
     settle(b, 10);
 
     std::printf("== a 0.1.0 project\n");
