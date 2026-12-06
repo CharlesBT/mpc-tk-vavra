@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Gearmulator
+
+- Update to Gearmulator 2.2.30 and carry forward the MPC DSP ring configuration and firmware MIDI drain used by accelerated bounce. [Local migration checks](docs/tests/2026-12-06-gearmulator-2.2.30.md)
+
 ### Plugin name
 
 - Set the MPC browser name to `0-TK-VAVRA` in the `mpc-tk-vavra` copy. [Name and package metadata checks](docs/tests/2026-12-06-tk-plugin-name.md)

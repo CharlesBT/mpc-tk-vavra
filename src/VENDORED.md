@@ -1,8 +1,8 @@
 # Vendored source
 
 - `gearmulator/` (framework/{baseLib,synthLib,hardwareLib}, 3rdparty/libresample, cpu/mc68k, cpu/dsp56300/{dsp56kBase,dsp56kEmu,asmjit,vtuneSdk},
-  waldi/common/{mqLib,wLib}): the microQ subset of [Gearmulator 2.2.28](https://github.com/dsp56300/gearmulator/releases/tag/2.2.28),
-  commit `70a8632284e8602c942336a83585394fd23d870e`, with `source/cpu/dsp56300` at `8b731966f9792789adc39fe180a8cf68508f816a`
+  waldi/common/{mqLib,wLib}): the microQ subset of [Gearmulator 2.2.30](https://github.com/dsp56300/gearmulator/releases/tag/2.2.30),
+  commit `451e71abb1bd4c7edb35d7fc7d514456270c7218`, with `source/cpu/dsp56300` at `8b731966f9792789adc39fe180a8cf68508f816a`
   (AsmJit at `3577608cab0bc509f856ebf6e41b2f9d9f71acc4`) and `source/cpu/mc68k` at `cc3693a23fde2ea97aec261198f9e6291ead5e5e`.
   GPL-3.0. The MPC port keeps DSP scratch mappings demand-paged on Linux and allocates software DSP RAM only when mapping fails.
   The DSP audio rings default to 4,096 frames. Set `VAVRA_SMALL_DSP_RINGS=OFF` to use 32,768 frames. The offline render drains
